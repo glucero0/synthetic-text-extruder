@@ -174,23 +174,52 @@ def test_settings_html_exposes_gemini_api_key_fields():
     assert 'data-settings-page="workspace">Workspace</button>' in html
 
 
-def test_settings_html_exposes_library_exports_and_lineage():
+def test_settings_html_exposes_library_exports_and_archive_menu():
     html = (PROJECT_ROOT / "synthetic_text_extruder" / "ui" / "index.html").read_text(
         encoding="utf-8"
     )
     assert 'id="media-folder-path"' in html
     assert 'id="exports-folder-path"' in html
-    assert 'id="win-lineage"' in html
-    assert 'id="btn-show-lineage"' in html
-    assert 'id="lineage-viewer-pane"' in html
-    assert 'id="lineage-pane-splitter"' in html
-    assert 'id="lineage-node-menu"' in html
-    assert 'id="lineage-chain-menu"' in html
-    assert 'id="lineage-search"' in html
-    assert 'id="btn-lineage-open-viewer"' not in html
-    assert "lineage.sqlite" in html
+    assert 'id="archive-item-menu"' in html
+    assert 'id="btn-new-creation"' in html
+    assert 'id="btn-studio-help"' in html
+    assert 'id="win-help"' in html
+    assert 'id="btn-help-back"' in html
+    assert 'id="studio-mission-line"' not in html
+    assert 'id="studio-load-hint"' not in html
+    assert 'id="studio-enable-tools-hint"' not in html
+    assert 'id="win-lineage"' not in html
+    assert 'id="btn-show-lineage"' not in html
+    assert 'value="lineage"' not in html
+    assert 'id="lineage-node-menu"' not in html
+    assert 'id="lineage-chain-menu"' not in html
     assert "Library folder" in html
     assert "Exports folder" in html
+
+
+def test_studio_does_not_auto_seed_prompt_and_wires_new_creation():
+    app_js = (PROJECT_ROOT / "synthetic_text_extruder" / "ui" / "app.js").read_text(
+        encoding="utf-8"
+    )
+    # addStudioSourceFromCreation must never stuff creation.prompt ("Imported from ...")
+    # or lyrics/layout text into #studio-prompt or #studio-search.
+    start = app_js.index("async function addStudioSourceFromCreation(")
+    end = app_js.index("async function setStudioBasisFromCreation(", start)
+    add_source_body = app_js[start:end]
+    assert "setStudioPrompt(" not in add_source_body
+    assert "setStudioSearch(" not in add_source_body
+    assert "setStudioToolUse(" not in add_source_body
+
+    # applyGenerationResult must not overwrite the prompt box with extracted layout JSON.
+    res_start = app_js.index("function applyGenerationResult(")
+    res_end = app_js.index("function applyGenerationError(", res_start)
+    res_body = app_js[res_start:res_end]
+    assert "setStudioPrompt(" not in res_body
+    assert "setStudioSearch(" not in res_body
+
+    # New Creation button clears prompt fields and attached sources.
+    assert "function resetStudioCreation()" in app_js
+    assert '"#btn-new-creation"' in app_js
 
 
 def test_save_config_persists_paths_media(tmp_path, monkeypatch):

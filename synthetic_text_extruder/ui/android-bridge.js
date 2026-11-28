@@ -435,7 +435,7 @@
     }
   });
 
-  // ── 3. Mobile Navigation Bar / Foldable Rail + Touch Enhancements ────
+  // ── 3. Left-Edge Navigation Rail + Touch Enhancements ────────────────
   function buildMobileChrome() {
     const shell = document.getElementById("app-shell");
     const screenSelect = document.getElementById("screen-select");
@@ -446,31 +446,34 @@
     nav.className = "mobile-nav";
     nav.setAttribute("aria-label", "Primary navigation");
 
+    // Dock the contextual file/export menu button at the top of the left rail
+    // so the top header bar (#app-frame-top) can be hidden completely.
+    const overflowMenu = document.getElementById("app-overflow-menu");
+    if (overflowMenu) {
+      const menuBtn = document.getElementById("menu-app-btn");
+      if (menuBtn && !menuBtn.querySelector(".mobile-nav-label")) {
+        const lbl = document.createElement("span");
+        lbl.className = "mobile-nav-label";
+        lbl.textContent = "Menu";
+        menuBtn.appendChild(lbl);
+      }
+      nav.appendChild(overflowMenu);
+    }
+
+    const navList = document.createElement("div");
+    navList.className = "mobile-nav-items";
+
     const items = [
       { id: "form", label: "Studio", icon: "✦" },
       { id: "viewer", label: "Viewer", icon: "◫" },
       { id: "library", label: "Archives", icon: "▤" },
-      { id: "lineage", label: "Lineage", icon: "⎇" },
-      { id: "more", label: "More", icon: "⋯" },
+      { id: "image-edit", label: "Image", icon: "◐" },
+      { id: "video-edit", label: "Video", icon: "▷" },
+      { id: "prompt-editor", label: "Prompts", icon: "✎" },
+      { id: "control", label: "Settings", icon: "⚙", bottom: true },
     ];
 
-    const moreSheet = document.createElement("div");
-    moreSheet.id = "mobile-more-sheet";
-    moreSheet.className = "mobile-more-sheet";
-    moreSheet.hidden = true;
-    moreSheet.innerHTML =
-      '<div class="mobile-sheet-backdrop"></div>' +
-      '<div class="mobile-sheet-card" role="menu" aria-label="More screens">' +
-      '  <div class="mobile-sheet-title">More</div>' +
-      '  <button type="button" data-nav-target="image-edit" role="menuitem">Image Editor</button>' +
-      '  <button type="button" data-nav-target="video-edit" role="menuitem">Video Editor</button>' +
-      '  <button type="button" data-nav-target="prompt-editor" role="menuitem">Prompt Editor</button>' +
-      '  <button type="button" data-nav-target="control" role="menuitem">Settings</button>' +
-      '  <button type="button" data-nav-close="1" class="mobile-sheet-cancel">Close</button>' +
-      "</div>";
-
     function switchScreen(id) {
-      moreSheet.hidden = true;
       screenSelect.value = id;
       screenSelect.dispatchEvent(new Event("change", { bubbles: true }));
       syncNavActive();
@@ -478,10 +481,9 @@
 
     function syncNavActive() {
       const cur = screenSelect.value || "form";
-      const secondary = new Set(["image-edit", "video-edit", "prompt-editor", "control"]);
-      nav.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
+      navList.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
         const target = btn.getAttribute("data-nav-id");
-        const active = target === cur || (target === "more" && secondary.has(cur));
+        const active = target === cur;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-current", active ? "page" : "false");
       });
@@ -490,7 +492,7 @@
     items.forEach((item) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "mobile-nav-btn";
+      btn.className = "mobile-nav-btn" + (item.bottom ? " mobile-nav-btn-bottom" : "");
       btn.setAttribute("data-nav-id", item.id);
       btn.innerHTML =
         '<span class="mobile-nav-icon" aria-hidden="true">' +
@@ -499,29 +501,15 @@
         item.label +
         "</span>";
       btn.addEventListener("click", () => {
-        if (item.id === "more") {
-          moreSheet.hidden = !moreSheet.hidden;
-        } else {
-          switchScreen(item.id);
-        }
+        switchScreen(item.id);
       });
-      nav.appendChild(btn);
+      navList.appendChild(btn);
     });
 
-    moreSheet.addEventListener("click", (ev) => {
-      const targetBtn = ev.target.closest("[data-nav-target]");
-      if (targetBtn) {
-        switchScreen(targetBtn.getAttribute("data-nav-target"));
-        return;
-      }
-      if (ev.target.closest("[data-nav-close]") || ev.target.classList.contains("mobile-sheet-backdrop")) {
-        moreSheet.hidden = true;
-      }
-    });
-
+    nav.appendChild(navList);
     screenSelect.addEventListener("change", syncNavActive);
+    window.addEventListener("ste:screen-changed", syncNavActive);
     shell.appendChild(nav);
-    document.body.appendChild(moreSheet);
     syncNavActive();
 
     // Add Camera Photo shortcut inside Studio Sources actions on Android
@@ -542,48 +530,6 @@
         }
       });
       sourcesActions.insertBefore(camBtn, sourcesActions.firstChild);
-    }
-
-    // Long-press on Lineage SVG nodes opens the existing contextmenu handler
-    const lineageSvg = document.getElementById("lineage-svg");
-    if (lineageSvg) {
-      let lpTimer = null;
-      let lpTouch = null;
-      lineageSvg.addEventListener(
-        "touchstart",
-        (ev) => {
-          if (ev.touches.length !== 1) {
-            clearTimeout(lpTimer);
-            return;
-          }
-          const touch = ev.touches[0];
-          lpTouch = { x: touch.clientX, y: touch.clientY, target: ev.target };
-          lpTimer = setTimeout(() => {
-            if (!lpTouch || !lpTouch.target) return;
-            lpTouch.target.dispatchEvent(
-              new MouseEvent("contextmenu", {
-                bubbles: true,
-                cancelable: true,
-                clientX: lpTouch.x,
-                clientY: lpTouch.y,
-              })
-            );
-          }, 520);
-        },
-        { passive: true }
-      );
-      lineageSvg.addEventListener(
-        "touchmove",
-        (ev) => {
-          if (!lpTouch || !ev.touches.length) return;
-          const dx = ev.touches[0].clientX - lpTouch.x;
-          const dy = ev.touches[0].clientY - lpTouch.y;
-          if (Math.hypot(dx, dy) > 12) clearTimeout(lpTimer);
-        },
-        { passive: true }
-      );
-      lineageSvg.addEventListener("touchend", () => clearTimeout(lpTimer), { passive: true });
-      lineageSvg.addEventListener("touchcancel", () => clearTimeout(lpTimer), { passive: true });
     }
   }
 

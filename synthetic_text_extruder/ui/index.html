@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Synthetic Text Extruder</title>
-  <link rel="stylesheet" href="styles.css?v=modern27" />
+  <link rel="stylesheet" href="styles.css?v=modern29" />
   <link rel="stylesheet" href="modern.css?v=modern18" />
-  <link rel="stylesheet" href="mobile.css?v=android4" />
+  <link rel="stylesheet" href="mobile.css?v=android8" />
 </head>
 <body>
   <div id="desktop">
@@ -53,7 +53,6 @@
             </div>
             <div class="menu-group" data-screen="viewer">
               <button type="button" id="btn-use-basis" hidden role="menuitem">Use as Basis</button>
-              <button type="button" id="btn-show-lineage" hidden role="menuitem">Show in Lineage</button>
               <button type="button" id="btn-viewer-send-creator" hidden role="menuitem">Save and Send to Creator</button>
               <button type="button" id="btn-voice" hidden role="menuitem">Voice Reader</button>
             </div>
@@ -78,12 +77,12 @@
         <select id="screen-select" aria-label="Switch screen">
           <option value="form">Creation Studio</option>
           <option value="library">Archives</option>
-          <option value="lineage">Lineage</option>
           <option value="viewer">Viewer</option>
           <option value="image-edit">Image Editor</option>
           <option value="video-edit">Video Editor</option>
           <option value="prompt-editor">Prompt Editor</option>
           <option value="control">Settings</option>
+          <option value="help">Help</option>
         </select>
       </header>
       <div id="windows-layer">
@@ -91,25 +90,6 @@
       <!-- Creation Studio -->
       <div class="window app-window" id="win-form" data-window="form">
         <div class="window-body">
-          <p class="hint mission-line" id="studio-mission-line">
-            Generate text, images, video, or music with Gemini. Studio classifies
-            each CREATE with a project policy prompt (a
-            <strong>report</strong> or <strong>summarize</strong> is a document
-            you can Export PDF — not a new video, even if sources are clips).
-            Attach mixed
-            <strong>Sources</strong> (image, video, text, PDF, audio) — or a
-            <strong>folder collection</strong> for batch jobs (OCR every scan,
-            apply a filter, reconstruct a magazine PDF, make a flipbook). Two or
-            more tray sources still CREATE an illustrated report, unless the extras
-            are lineage ancestors of the last image or video (Lineage
-            <strong>Use as Basis</strong> loads those so an edit stays an edit).
-            One screenshot
-            or clip: prompt <strong>extract the text</strong>,
-            <strong>transcribe</strong>, or <strong>extract the layout</strong>.
-            Pick models in <strong>Settings</strong>. Review output before you
-            rely on it.
-          </p>
-
           <div class="studio-layout" id="studio-layout">
             <div class="studio-main">
               <form id="create-form">
@@ -117,10 +97,6 @@
                   <input type="checkbox" id="studio-enable-tools" />
                   <label for="studio-enable-tools">Enable Tools</label>
                 </div>
-                <p class="hint" id="studio-enable-tools-hint">
-                  Toggle tools for this Studio session without opening Settings.
-                  Settings → Use Tools is the default on launch.
-                </p>
                 <div id="studio-saved-prompt-wrap" class="field-row-stacked">
                   <label for="studio-saved-prompt">Saved prompt</label>
                   <select id="studio-saved-prompt">
@@ -174,32 +150,11 @@
                   ></textarea>
                 </div>
 
-                <div class="form-actions">
+                <div class="form-actions studio-create-actions">
                   <button type="button" id="btn-generate" class="default">⚡ CREATE</button>
+                  <button type="button" id="btn-new-creation">New Creation</button>
+                  <button type="button" id="btn-studio-help">Help</button>
                 </div>
-                <p class="hint" id="studio-load-hint">
-                  Menu → Load Files / Folder (or Load Text / Image / Video / PDF)
-                  adds attachments to the <strong>Sources</strong> pane — Studio is
-                  the hub, so you do not have to pass through the image editor.
-                  Studio classifies CREATE (report vs video vs extract vs
-                  collection) from a project policy prompt. With two or more tray
-                  sources, CREATE writes a cited illustrated report (pictures stay
-                  in the Viewer; Export PDF includes them).
-                  A large folder becomes one <strong>Collection</strong> — prompt
-                  it to OCR every scan, apply a filter, reconstruct a magazine PDF,
-                  or make a flipbook. One screenshot or clip still works as a
-                  visual basis: prompt <strong>extract the text</strong>,
-                  <strong>transcribe</strong>, or <strong>extract the layout</strong>.
-                  After a layout extract, ask Studio to recreate the UI as HTML/CSS
-                  or an app. Click a source to preview it; text scrolls in the pane.
-                  To OCR one picture among several, quote its title or filename
-                  (⋯ inserts the filename) or select that row, then prompt
-                  <strong>extract the text</strong>.
-                  Use <strong>⋯</strong> on a source to add its
-                  filename to the prompt, copy it, or remove it. For a song,
-                  Use as Basis adds the track as a source (for reports) and can
-                  reload lyrics as text for a new Lyria clip.
-                </p>
               </form>
             </div>
 
@@ -266,11 +221,9 @@
       <div class="window app-window" id="win-library" data-window="library" hidden>
         <div class="window-body">
           <p class="hint">
-            Every item is listed here. <strong>Lineage</strong> on a row (or Viewer
-            <strong>Show in Lineage</strong>) opens that item in the Lineage viewer.
-            Click a prompt or a generated file on the graph to inspect it in the
-            right-hand pane. Imports and older items with no recorded prompt stay
-            hidden unless you <strong>Show orphans</strong>.
+            Every item is listed here. Select a title to open it in the
+            <strong>Viewer</strong>, or open the <strong>⋯</strong> menu on any row
+            to use it as a Studio basis, edit images and videos, or delete it.
           </p>
           <div class="field-row">
             <label for="archive-search">Search</label>
@@ -295,48 +248,6 @@
               <tbody id="archive-list" class="archive-list"></tbody>
             </table>
           </div>
-        </div>
-      </div>
-
-      <!-- Lineage -->
-      <div class="window app-window" id="win-lineage" data-window="lineage" hidden>
-        <div class="window-body lineage-body">
-          <aside class="lineage-list-wrap">
-            <div class="field-row-stacked">
-              <label for="lineage-search">Search</label>
-              <input id="lineage-search" type="text" />
-            </div>
-            <div class="field-row">
-              <input type="checkbox" id="lineage-show-orphans" />
-              <label for="lineage-show-orphans">Show orphans</label>
-            </div>
-            <ul id="lineage-list" class="lineage-list"></ul>
-          </aside>
-          <div class="lineage-canvas-wrap" id="lineage-canvas-wrap">
-            <svg id="lineage-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Generation lineage"></svg>
-          </div>
-          <div
-            class="lineage-pane-splitter"
-            id="lineage-pane-splitter"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize lineage viewer pane"
-            aria-controls="lineage-viewer-pane"
-            tabindex="0"
-          ></div>
-          <aside class="lineage-viewer-pane" id="lineage-viewer-pane">
-            <header class="lineage-viewer-header">
-              <div>
-                <h2 id="lineage-viewer-title">Select a node</h2>
-                <p class="lineage-viewer-meta" id="lineage-viewer-meta"></p>
-              </div>
-            </header>
-            <div class="lineage-viewer-body" id="lineage-viewer-body">
-              <p class="muted">
-                Click a prompt or a generated item on the graph to view it here.
-              </p>
-            </div>
-          </aside>
         </div>
       </div>
 
@@ -548,14 +459,10 @@
                   </div>
                   <p class="hint" id="media-folder-hint">
                     App-owned copies of generated and imported PNG, MP4, MP3, and PDF
-                    files. Archives and Studio play these files. New items are grouped
-                    by generation chain as <code>media/root-id/doc-id.ext</code>.
-                    Text, lyrics, prompts, and metadata stay in
-                    <code>archives.json</code>. Full CREATE prompts for the
-                    Lineage viewer are also stored in <code>lineage.sqlite</code>
-                    next to that file. Default is the <code>media</code>
-                    folder next to the app. Changing the folder can offer to move
-                    existing library files.
+                    files. Archives and Studio play these files. Text, lyrics, prompts,
+                    and metadata stay in <code>archives.json</code>. Default is the
+                    <code>media</code> folder next to the app. Changing the folder can
+                    offer to move existing library files.
                   </p>
                   <div class="field-row-stacked">
                     <label for="exports-folder-path">Exports folder</label>
@@ -994,6 +901,87 @@
         </div>
       </div>
 
+      <!-- Creation Studio Help -->
+      <div class="window app-window" id="win-help" data-window="help" hidden>
+        <div class="window-body help-body">
+          <div class="help-header">
+            <h2 class="help-title">Creation Studio Help</h2>
+            <button type="button" id="btn-help-back">← Back to Creation Studio</button>
+          </div>
+          <div class="help-content">
+            <fieldset>
+              <legend>Overview</legend>
+              <p>
+                Generate text, images, video, or music with Gemini. Studio classifies
+                each <strong>CREATE</strong> with a project policy prompt (for example,
+                a <strong>report</strong> or <strong>summarize</strong> request produces
+                a document you can Export PDF — not a new video, even if attached sources
+                are clips). Pick models in <strong>Settings</strong>, and review output
+                before you rely on it.
+              </p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Sources &amp; Illustrated Reports</legend>
+              <p>
+                <strong>Menu → Load Files / Folder</strong> (or Load Text / Image /
+                Video / PDF) adds attachments directly to the <strong>Sources</strong>
+                pane — Creation Studio is the hub, so you do not have to pass through
+                an editor first.
+              </p>
+              <p>
+                Attach mixed sources (image, video, text, PDF, audio). With two or more
+                tray sources, <strong>CREATE</strong> writes a cited illustrated report
+                (pictures stay in the Viewer, and Export PDF / PNG includes them).
+                Click any source row to preview it; text scrolls inline in the pane.
+                Use <strong>⋯</strong> on a source to insert its filename into the
+                prompt, copy the filename, or remove the source. For a song,
+                <strong>Use as Basis</strong> attaches the track as a source for reports
+                or transcripts (Lyria does not accept audio input).
+              </p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Folder Collections &amp; Batch Jobs</legend>
+              <p>
+                Loading a folder (or <strong>Load Folder Recursively…</strong>) groups
+                large sets of files into a single <strong>Collection</strong> source.
+                Prompt the collection for batch jobs: OCR every scan, apply a filter,
+                skip ads and reconstruct a magazine PDF, make a flipbook, or describe
+                each file.
+              </p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Text, Transcript &amp; UI Layout Extraction</legend>
+              <p>
+                With a single screenshot or clip attached as a visual basis, prompt
+                <strong>extract the text</strong>, <strong>transcribe</strong>, or
+                <strong>extract the layout</strong>. After a layout extract, ask Studio
+                to recreate the UI as HTML/CSS or an app. To OCR one picture among
+                several sources, quote its title or filename (use <strong>⋯</strong> to
+                insert the filename) or select that row first, then prompt
+                <strong>extract the text</strong>.
+              </p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Tools &amp; Google Search</legend>
+              <p>
+                Check <strong>Enable Tools</strong> to toggle tools for the current
+                Studio session without opening Settings (<strong>Settings → Generation →
+                Use Tools</strong> sets the default on launch). Attach built-in tools
+                with <strong>Add Tool…</strong> and reference them by alias in
+                <strong>Tool Use</strong>; file tools require absolute paths, and tools
+                apply to text generations. When <strong>Use Google Search</strong> is
+                enabled in Settings, fill in the optional <strong>Search</strong> field
+                to ground the run with live web results.
+              </p>
+            </fieldset>
+          </div>
+        </div>
+      </div>
+
       </div>
 
       <footer id="app-status">
@@ -1125,40 +1113,17 @@
         <button type="button" role="menuitem" data-action="remove">Remove</button>
       </div>
       <div
-        id="lineage-node-menu"
+        id="archive-item-menu"
         class="studio-source-menu"
         hidden
         role="menu"
-        aria-label="Lineage node actions"
+        aria-label="Archive item actions"
       >
         <button type="button" role="menuitem" data-action="use-basis">
           Use as Basis
         </button>
-        <button type="button" role="menuitem" data-action="open-viewer">
-          Open in Viewer
-        </button>
-        <button type="button" role="menuitem" data-action="export">
-          Export
-        </button>
-        <button type="button" role="menuitem" data-action="show-explorer">
-          Show in Explorer
-        </button>
         <button type="button" role="menuitem" data-action="edit">
           Edit
-        </button>
-        <button type="button" role="menuitem" data-action="delete">
-          Delete
-        </button>
-      </div>
-      <div
-        id="lineage-chain-menu"
-        class="studio-source-menu"
-        hidden
-        role="menu"
-        aria-label="Lineage chain actions"
-      >
-        <button type="button" role="menuitem" data-action="rename">
-          Rename
         </button>
         <button type="button" role="menuitem" data-action="delete">
           Delete
@@ -1170,7 +1135,7 @@
   <script src="vendor/jspdf.umd.min.js"></script>
   <script src="catalog.js"></script>
   <script src="image_edit.js"></script>
-  <script src="android-bridge.js?v=android3"></script>
-  <script src="app.js?v=modern32"></script>
+  <script src="android-bridge.js?v=android6"></script>
+  <script src="app.js?v=modern35"></script>
 </body>
 </html>

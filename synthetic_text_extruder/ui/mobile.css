@@ -23,7 +23,7 @@ html[data-platform="android"] #app-shell {
   flex-direction: column;
   height: 100dvh;
   padding-top: var(--safe-top);
-  padding-left: var(--safe-left);
+  padding-left: calc(var(--mobile-rail-width) + var(--safe-left));
   padding-right: var(--safe-right);
 }
 
@@ -47,21 +47,18 @@ html[data-platform="android"] input[type="radio"] {
   height: 22px;
 }
 
-html[data-platform="android"] #app-frame-top {
-  min-height: 52px;
-  padding: 6px 10px;
-  gap: 8px;
-}
-
+/* Top dropdown bar is replaced completely by the left navigation rail on Android */
+html[data-platform="android"] #app-frame-top,
+html[data-platform="android"] #screen-select,
 html[data-platform="android"] #app-status {
-  display: none;
+  display: none !important;
 }
 
 html[data-platform="android"] #windows-layer {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  padding-bottom: calc(var(--mobile-nav-height) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
 }
 
 html[data-platform="android"] .window-body {
@@ -70,41 +67,89 @@ html[data-platform="android"] .window-body {
   -webkit-overflow-scrolling: touch;
 }
 
-/* ── Primary Bottom Nav Bar (Compact / Closed Foldable) ─────────────── */
+/* ── Left-Edge Navigation Rail (Android / Foldable) ─────────────────── */
 .mobile-nav {
   display: none;
 }
 
 html[data-platform="android"] .mobile-nav {
   display: flex;
+  flex-direction: column;
   position: fixed;
-  left: 0;
-  right: 0;
+  top: var(--safe-top);
   bottom: 0;
-  height: calc(var(--mobile-nav-height) + var(--safe-bottom));
-  padding-bottom: var(--safe-bottom);
+  left: var(--safe-left);
+  width: var(--mobile-rail-width);
+  padding: 10px 4px calc(10px + var(--safe-bottom));
   background: var(--ui-window, #ffffff);
-  border-top: 1px solid var(--ui-border-mid, #d0d0d0);
+  border-right: 1px solid var(--ui-border-mid, #d0d0d0);
   z-index: 900;
-  align-items: stretch;
-  justify-content: space-around;
+  gap: 6px;
+  overflow: visible;
+}
+
+html[data-platform="android"] .mobile-nav-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-platform="android"] .mobile-nav #app-overflow-menu {
+  flex: 0 0 auto;
+  width: 100%;
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--ui-border-mid, #d0d0d0);
+}
+
+html[data-platform="android"] .mobile-nav #app-overflow-menu[hidden] {
+  display: none !important;
+}
+
+html[data-platform="android"] .mobile-nav #menu-app-btn {
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ui-text, #000000);
+}
+
+html[data-platform="android"] .mobile-nav #menu-app-panel {
+  top: 0;
+  left: calc(100% + 6px);
+  z-index: 1300;
 }
 
 html[data-platform="android"] .mobile-nav-btn {
-  flex: 1 1 0;
+  flex: 0 0 auto;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   border: 0;
-  border-radius: 0;
+  border-radius: 10px;
   background: transparent;
   color: var(--ui-muted, #555555);
-  padding: 6px 4px;
-  min-height: 54px;
+  padding: 9px 4px;
+  min-height: 52px;
   font-size: 11px;
   font-weight: 500;
+}
+
+html[data-platform="android"] .mobile-nav-btn-bottom {
+  margin-top: auto;
 }
 
 html[data-platform="android"] .mobile-nav-btn .mobile-nav-icon {
@@ -115,59 +160,8 @@ html[data-platform="android"] .mobile-nav-btn .mobile-nav-icon {
 html[data-platform="android"] .mobile-nav-btn.is-active {
   color: var(--ui-text, #000000);
   font-weight: 700;
-  box-shadow: inset 0 2px 0 var(--ui-text, #000000);
-}
-
-/* ── "More" Bottom Sheet ────────────────────────────────────────────── */
-.mobile-more-sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-}
-
-.mobile-more-sheet[hidden] {
-  display: none;
-}
-
-.mobile-sheet-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.42);
-}
-
-.mobile-sheet-card {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--ui-window, #ffffff);
-  color: var(--ui-text, #000000);
-  border-top-left-radius: 16px;
-  border-top-right-radius: 16px;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.22);
-}
-
-.mobile-sheet-title {
-  font-weight: 700;
-  font-size: 15px;
-  padding: 4px 4px 6px;
-}
-
-.mobile-sheet-card button {
-  width: 100%;
-  text-align: left;
-  padding: 12px 14px;
-  min-height: 48px;
-  border-radius: 10px;
-}
-
-.mobile-sheet-cancel {
-  text-align: center !important;
-  opacity: 0.78;
+  box-shadow: inset 3px 0 0 var(--ui-text, #000000);
+  background: color-mix(in srgb, var(--ui-text, #000000) 7%, transparent);
 }
 
 /* ── Compact Single-Screen Layouts (Phone / Closed Foldable) ────────── */
@@ -177,8 +171,7 @@ html[data-platform="android"][data-posture="compact"] .studio-layout {
   gap: 12px;
 }
 
-html[data-platform="android"][data-posture="compact"] .studio-basis-splitter,
-html[data-platform="android"][data-posture="compact"] .lineage-pane-splitter {
+html[data-platform="android"][data-posture="compact"] .studio-basis-splitter {
   display: none !important;
 }
 
@@ -192,11 +185,24 @@ html[data-platform="android"][data-posture="compact"] #studio-prompt {
   min-height: 150px;
 }
 
+html[data-platform="android"][data-posture="compact"] .studio-create-actions {
+  display: flex;
+  gap: 8px;
+}
+
 html[data-platform="android"][data-posture="compact"] #btn-generate {
-  width: 100%;
+  flex: 1 1 auto;
   min-height: 50px;
   font-size: 16px;
   font-weight: 700;
+}
+
+html[data-platform="android"][data-posture="compact"] #btn-new-creation,
+html[data-platform="android"][data-posture="compact"] #btn-studio-help {
+  flex: 0 0 auto;
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 /* Compact Settings: stack categories above active pane */
@@ -239,15 +245,24 @@ html[data-platform="android"][data-posture="compact"] .archive-table td {
 }
 
 html[data-platform="android"][data-posture="compact"] .archive-table tr {
+  position: relative;
   border: 1px solid var(--ui-border-mid, #d0d0d0);
   border-radius: 10px;
-  padding: 10px 12px;
+  padding: 10px 54px 10px 12px;
   margin-bottom: 10px;
 }
 
 html[data-platform="android"][data-posture="compact"] .archive-table td {
   border: 0;
   padding: 2px 0;
+}
+
+html[data-platform="android"][data-posture="compact"] .archive-table td.arch-col-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: auto;
+  padding: 0;
 }
 
 /* Compact Image Editor: preview on top, sliders below */
@@ -260,35 +275,6 @@ html[data-platform="android"][data-posture="compact"] .image-edit-layout {
 html[data-platform="android"][data-posture="compact"] .image-edit-controls {
   width: 100% !important;
   max-width: 100% !important;
-}
-
-/* Compact Lineage: stack list, graph, and inspector */
-html[data-platform="android"][data-posture="compact"] .lineage-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-}
-
-html[data-platform="android"][data-posture="compact"] .lineage-list-wrap {
-  width: 100% !important;
-  max-height: 170px;
-  overflow-y: auto;
-  border-right: 0 !important;
-  border-bottom: 1px solid var(--ui-border-mid, #d0d0d0);
-}
-
-html[data-platform="android"][data-posture="compact"] .lineage-canvas-wrap {
-  min-height: 300px;
-  flex: 1 0 300px;
-  touch-action: none;
-}
-
-html[data-platform="android"][data-posture="compact"] .lineage-viewer-pane {
-  width: 100% !important;
-  max-width: 100% !important;
-  border-left: 0 !important;
-  border-top: 1px solid var(--ui-border-mid, #d0d0d0);
 }
 
 /* Scrollable Viewer tabs on compact screens */
@@ -304,40 +290,6 @@ html[data-platform="android"] .viewer-tab {
 }
 
 /* ── Expanded Foldable / Tablet Dual-Pane Layout ────────────────────── */
-html[data-platform="android"][data-posture="expanded"] #app-shell {
-  padding-left: calc(var(--mobile-rail-width) + var(--safe-left));
-}
-
-html[data-platform="android"][data-posture="expanded"] #windows-layer {
-  padding-bottom: var(--safe-bottom);
-}
-
-html[data-platform="android"][data-posture="expanded"] .mobile-nav {
-  top: var(--safe-top);
-  bottom: 0;
-  left: var(--safe-left);
-  right: auto;
-  width: var(--mobile-rail-width);
-  height: auto;
-  flex-direction: column;
-  justify-content: flex-start;
-  padding: 12px 4px calc(12px + var(--safe-bottom));
-  border-top: 0;
-  border-right: 1px solid var(--ui-border-mid, #d0d0d0);
-  gap: 6px;
-}
-
-html[data-platform="android"][data-posture="expanded"] .mobile-nav-btn {
-  flex: 0 0 auto;
-  width: 100%;
-  border-radius: 10px;
-  padding: 10px 4px;
-}
-
-html[data-platform="android"][data-posture="expanded"] .mobile-nav-btn.is-active {
-  box-shadow: inset 3px 0 0 var(--ui-text, #000000);
-}
-
 /* Hinge-safe dual-pane Studio on unfolded foldables */
 html[data-platform="android"][data-posture="expanded"] .studio-layout {
   display: grid;
@@ -362,25 +314,12 @@ html[data-platform="android"][data-posture="expanded"] .image-edit-layout {
   column-gap: max(16px, var(--hinge-width, 0px));
 }
 
-/* Hinge-safe dual-pane Lineage on unfolded foldables */
-html[data-platform="android"][data-posture="expanded"] .lineage-body {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) minmax(280px, 38%);
-  column-gap: max(12px, var(--hinge-width, 0px));
-}
-
-html[data-platform="android"][data-posture="expanded"] .lineage-pane-splitter {
-  display: none !important;
-}
-
-html[data-platform="android"][data-posture="expanded"] .lineage-viewer-pane {
-  width: 100% !important;
-  max-width: 100% !important;
-}
-
 /* Hide desktop-only controls on Android */
 html[data-platform="android"][data-video-editor="false"] #btn-edit-video,
+html[data-platform="android"][data-video-editor="false"] .mobile-nav-btn[data-nav-id="video-edit"],
 html[data-platform="android"][data-video-editor="false"] option[value="video-edit"],
+html[data-platform="android"] .settings-nav-item[data-settings-page="storage"],
+html[data-platform="android"] #control-pane-storage,
 html[data-platform="android"] #btn-pick-media-folder,
 html[data-platform="android"] #btn-reset-media-folder,
 html[data-platform="android"] #btn-pick-exports-folder,
