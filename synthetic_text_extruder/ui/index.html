@@ -6,7 +6,7 @@
   <title>Synthetic Text Extruder</title>
   <link rel="stylesheet" href="styles.css?v=modern27" />
   <link rel="stylesheet" href="modern.css?v=modern18" />
-  <link rel="stylesheet" href="mobile.css?v=android2" />
+  <link rel="stylesheet" href="mobile.css?v=android4" />
 </head>
 <body>
   <div id="desktop">
@@ -360,8 +360,8 @@
                     <strong>Gemini API key</strong> — not the Workspace OAuth token
                     on the Workspace page. Get a key at
                     <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>.
-                    Paste it below and click <strong>Save API key</strong>
-                    (also stored when you leave this page). Studio picks the
+                    Paste it below and click <strong>Save API key</strong>, and click
+                    <strong>Save Models</strong> after changing model slots. Studio picks the
                     Text / Image / Video / Audio model from your prompt.
                     Defaults are the cheapest options in each slot — customize anytime.
                     Music uses Lyria (enable the music models for your Gemini API key).
@@ -414,6 +414,8 @@
                     Refresh loads models from Google (requires a saved API key).
                   </p>
                   <div class="form-actions">
+                    <button type="button" id="btn-save-models-settings" class="default">Save Models</button>
+                    <button type="button" id="btn-revert-models-settings">Revert</button>
                     <button type="button" id="btn-gemini-refresh-models">Refresh…</button>
                     <button type="button" id="btn-gemini-recommend-models">Recommend Models…</button>
                   </div>
@@ -483,7 +485,10 @@
                       video vs extract — Studio classifies CREATE from a project policy.
                     </p>
                   </div>
-                  <p class="hint">Settings save when you switch pages or leave Settings.</p>
+                  <div class="form-actions">
+                    <button type="button" id="btn-save-generation-settings" class="default">Save Generation</button>
+                    <button type="button" id="btn-revert-generation-settings">Revert</button>
+                  </div>
                 </fieldset>
               </section>
 
@@ -571,12 +576,16 @@
                     another location for that one file. GENERATE does not write here.
                     Default is the <code>exports</code> folder next to the app.
                   </p>
-                  <p class="hint">
+                  <p class="hint" id="storage-desktop-ffmpeg-hint">
                     Video Editor requires a <strong>current ffmpeg</strong> on PATH
                     (https://ffmpeg.org/ or <code>winget install ffmpeg</code>).
                     Avoid outdated copies under <code>Python\Scripts</code>
                     (see <code>config.example.yaml</code>).
                   </p>
+                  <div class="form-actions" id="storage-save-actions">
+                    <button type="button" id="btn-save-storage-settings" class="default">Save Storage</button>
+                    <button type="button" id="btn-revert-storage-settings">Revert</button>
+                  </div>
                 </fieldset>
               </section>
 
@@ -644,6 +653,10 @@
                     Sparse cues for create / extract success, errors, and cancel —
                     not click chirps. Synthesized in-app.
                   </p>
+                  <div class="form-actions">
+                    <button type="button" id="btn-save-appearance-settings" class="default">Save Appearance</button>
+                    <button type="button" id="btn-revert-appearance-settings">Revert</button>
+                  </div>
                 </fieldset>
               </section>
             </div>
@@ -1157,7 +1170,7 @@
   <script src="vendor/jspdf.umd.min.js"></script>
   <script src="catalog.js"></script>
   <script src="image_edit.js"></script>
-  <script src="android-bridge.js?v=android2"></script>
-  <script src="app.js?v=modern30"></script>
+  <script src="android-bridge.js?v=android3"></script>
+  <script src="app.js?v=modern32"></script>
 </body>
 </html>

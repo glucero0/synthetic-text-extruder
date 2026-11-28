@@ -152,9 +152,28 @@ def start_android_server(
     global _active_server, _active_api, _active_origin, _active_token
 
     with _server_lock:
+        os.environ["SYNTHETIC_TEXT_EXTRUDER_PLATFORM"] = "android"
+        if data_dir:
+            root = Path(data_dir).expanduser().resolve()
+            root.mkdir(parents=True, exist_ok=True)
+            os.environ["SYNTHETIC_TEXT_EXTRUDER_DATA_DIR"] = str(root)
+
         if browser_opener is not None:
             register_android_browser_opener(browser_opener)
+
+        from . import app as app_mod
+        from .api import Api
+        from .config import load_config
+        from .media_store import exports_dir, media_dir
+
         if _active_server is not None and _active_origin and _active_token:
+            if _active_api is not None:
+                _active_api.config = load_config()
+                try:
+                    media_dir(_active_api.config)
+                    exports_dir(_active_api.config)
+                except OSError:
+                    pass
             return {
                 "ok": True,
                 "origin": _active_origin,
@@ -162,23 +181,16 @@ def start_android_server(
                 "token": _active_token,
             }
 
-        os.environ["SYNTHETIC_TEXT_EXTRUDER_PLATFORM"] = "android"
-        if data_dir:
-            root = Path(data_dir).expanduser().resolve()
-            root.mkdir(parents=True, exist_ok=True)
-            os.environ["SYNTHETIC_TEXT_EXTRUDER_DATA_DIR"] = str(root)
-
-        from . import app as app_mod
-        from .api import Api
-        from .config import load_config
-        from .media_store import media_dir
-
         cfg = load_config()
         token = secrets.token_urlsafe(24)
         api = Api()
         handler_cls = _make_handler(api, token)
         app_mod._api_bridge = api
         app_mod.set_media_http_root(media_dir(cfg))
+        try:
+            exports_dir(cfg)
+        except OSError:
+            pass
         handler_cls.media_root = app_mod._AppRequestHandler.media_root
         handler_cls.fallback_media_root = app_mod._AppRequestHandler.fallback_media_root
 

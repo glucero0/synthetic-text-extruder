@@ -293,14 +293,15 @@ def _call_gemini_router(
 ) -> str | None:
     """HTTP hop for the classifier. Isolated so tests can stub it without a network."""
     from .cancellation import GenerationCancelled, raise_if_cancelled, run_cancellable
-    from .gemini_provider import resolve_api_key, resolve_gemini_model_for_modality
+    from .gemini_provider import ensure_gemini_model_for_modality, resolve_api_key
 
     gemini_cfg = (config or {}).get("gemini") or {}
     api_key = resolve_api_key(gemini_cfg)
     if not api_key:
         return None
-    model_name = resolve_gemini_model_for_modality(gemini_cfg, "text")
-    if not model_name:
+    try:
+        model_name = ensure_gemini_model_for_modality(gemini_cfg, "text")
+    except Exception:  # noqa: BLE001
         return None
 
     def _cancelled() -> bool:

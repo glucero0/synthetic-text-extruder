@@ -21,6 +21,7 @@
     uiFont: "inter",
     uiFontSize: 13,
     retiredGeminiModels: [],
+    bootstrapped: false,
     config: null,
     viewerTab: "doc",
     flipbookIndex: 0,
@@ -1617,42 +1618,63 @@
       });
       return;
     }
-    if (!opts.silent && !ensureApiKeyBeforeSave()) return;
+    if (opts.requireApiKey && !ensureApiKeyBeforeSave()) return;
     _settingsSaving = true;
     try {
+      if (!state.bootstrapped || !state.config) {
+        try {
+          const boot = await a.get_bootstrap();
+          if (boot && boot.config) {
+            state.bootstrapped = true;
+            state.config = boot.config;
+            if (Array.isArray(boot.creations) && !state.creations.length) {
+              state.creations = boot.creations;
+              renderArchives();
+            }
+          }
+        } catch (_hydrateErr) {
+          if (opts.silent && !opts.payload && !typedGeminiApiKey()) return;
+        }
+      }
+
       if (opts.applyDisplay) applyDisplaySettingsFromControls();
 
-      const res = await a.save_settings(collectSettings());
+      const payload = opts.payload || collectSettings();
+      const res = await a.save_settings(payload);
 
       if (res.config) {
+        state.bootstrapped = true;
         state.config = res.config;
-        if (!opts.silent) {
-          try {
-            const boot = await a.get_bootstrap();
-            state.config = boot.config || res.config;
-            fillControlPanel(
-              Object.assign({}, boot, {
-                suggestedGeminiModels: state.liveGeminiModels || [],
-              })
-            );
-          } catch (_) {
-            fillControlPanel({
-              config: res.config,
-              suggestedGeminiModels: state.liveGeminiModels || [],
-              modelStatus: res.modelStatus,
-            });
-          }
+        const wsCfg = (res.config && res.config.google_workspace) || {};
+        const wsInput = $("#google-workspace-credentials-path");
+        if (wsInput && !wsInput.value.trim() && wsCfg.credentials_path) {
+          wsInput.value = wsCfg.credentials_path;
+        }
+        if (res.googleWorkspaceStatus) {
+          updateGoogleWorkspaceAuthIndicators(res.googleWorkspaceStatus);
+        }
+        if (opts.section === "storage" || (!opts.section && !opts.payload)) {
+          fillMediaFolderControls(res.config && res.config.paths);
+        }
+        if (opts.section === "generation" || (!opts.section && !opts.payload)) {
+          applyStudioEnableToolsFromConfig();
+          syncGeminiToolsAvailability();
         }
         updateApiKeyIndicators();
-        clearGeminiApiKeyInputsIfIdle();
+        if (payload.gemini && payload.gemini.api_key) {
+          clearGeminiApiKeyInputs();
+        } else {
+          clearGeminiApiKeyInputsIfIdle();
+        }
         syncStudioToolsPanel();
         updateStudioBackendLabel({ config: state.config });
       }
 
+      const toastMsg = opts.toastMessage || res.message || "Settings saved.";
       if (opts.silent) {
-        setProgress(res.message || "Settings saved");
+        setProgress(toastMsg);
       } else {
-        showToast(res.message || "Saved");
+        showToast(toastMsg);
       }
 
       const mediaMove = res.mediaMove;
@@ -3143,7 +3165,17 @@
         showToast(res.error || "Import failed");
         return;
       }
+      if (Array.isArray(res.members) && res.members.length) {
+        res.members.forEach((m) => {
+          if (m && m.id) {
+            state.creations = [m].concat(
+              state.creations.filter((c) => c.id !== m.id)
+            );
+          }
+        });
+      }
       const added = await addImportedCreationsAsSources(res.creations || []);
+      renderArchives();
       openWindow("form");
       const skipped = (res.skipped || []).length;
       showToast(
@@ -3185,7 +3217,17 @@
         showToast(res.error || "Import failed");
         return;
       }
+      if (Array.isArray(res.members) && res.members.length) {
+        res.members.forEach((m) => {
+          if (m && m.id) {
+            state.creations = [m].concat(
+              state.creations.filter((c) => c.id !== m.id)
+            );
+          }
+        });
+      }
       const added = await addImportedCreationsAsSources(res.creations || []);
+      renderArchives();
       openWindow("form");
       const skipped = (res.skipped || []).length;
       const collection = !!res.collection;
@@ -3432,13 +3474,82 @@
     });
   }
 
+  let _archivesRefreshPromise = null;
+
+  async function refreshArchivesFromBackend() {
+    const a = api();
+    if (!a || typeof a.list_creations !== "function") {
+      renderArchives();
+      return;
+    }
+    if (_archivesRefreshPromise) return _archivesRefreshPromise;
+    _archivesRefreshPromise = (async () => {
+      try {
+        const items = await a.list_creations();
+        if (Array.isArray(items)) {
+          state.creations = items;
+          renderArchives();
+        }
+      } catch (_err) {
+        renderArchives();
+      } finally {
+        _archivesRefreshPromise = null;
+      }
+    })();
+    return _archivesRefreshPromise;
+  }
+
+  let _settingsRefreshPromise = null;
+
+  async function refreshSettingsFromBackend() {
+    const a = api();
+    if (!a) return;
+    if (_settingsRefreshPromise) return _settingsRefreshPromise;
+    _settingsRefreshPromise = (async () => {
+      try {
+        if (!state.bootstrapped && typeof a.get_bootstrap === "function") {
+          const boot = await a.get_bootstrap();
+          if (boot && boot.config) {
+            state.bootstrapped = true;
+            state.config = boot.config;
+            if (Array.isArray(boot.creations)) {
+              state.creations = boot.creations;
+              renderArchives();
+            }
+            fillControlPanel(boot);
+            return;
+          }
+        }
+        if (typeof a.get_settings_state === "function") {
+          const snap = await a.get_settings_state();
+          if (snap && snap.ok && snap.config) {
+            state.bootstrapped = true;
+            state.config = snap.config;
+            fillControlPanel({
+              config: snap.config,
+              googleWorkspaceStatus: snap.googleWorkspaceStatus,
+              suggestedGeminiModels: state.liveGeminiModels || [],
+              modelStatus: snap.modelStatus,
+            });
+            return;
+          }
+        }
+        updateApiKeyIndicators();
+        await refreshGoogleWorkspaceAuthStatus();
+      } catch (_err) {
+        updateApiKeyIndicators();
+        await refreshGoogleWorkspaceAuthStatus();
+      } finally {
+        _settingsRefreshPromise = null;
+      }
+    })();
+    return _settingsRefreshPromise;
+  }
+
   function showScreen(id, opts) {
     opts = opts || {};
     if (!id || SCREEN_IDS.indexOf(id) === -1) return;
     const prev = state.focused;
-    if (prev === "control" && id !== "control") {
-      void persistSettingsNow({ applyDisplay: true });
-    }
     if (prev === "viewer" && id !== "viewer") pauseViewerMedia();
     if (prev === "video-edit" && id !== "video-edit") {
       const player = $("#video-edit-player");
@@ -3464,13 +3575,20 @@
     hideCaretOutsideWindow(id);
     if (id === "control") {
       syncControlPanelWidth();
-      if (
-        !opts.skipModelsFetch &&
-        (state.settingsPage || "models") === "models" &&
-        providerApiKeyReady()
-      ) {
-        void refreshGeminiModelsForControlPanel();
-      }
+      void refreshSettingsFromBackend().then(() => {
+        if (
+          !opts.skipModelsFetch &&
+          state.focused === "control" &&
+          (state.settingsPage || "models") === "models" &&
+          providerApiKeyReady()
+        ) {
+          void refreshGeminiModelsForControlPanel();
+        }
+      });
+    }
+    if (id === "library") {
+      renderArchives();
+      void refreshArchivesFromBackend();
     }
     if (id === "form") syncStudioToolsPanel();
     if (id === "prompt-editor") {
@@ -7677,27 +7795,58 @@
     const hint = $("#media-folder-hint");
     const cfg = paths || {};
     const stored = (cfg.media || "media").trim() || "media";
-    if (input) input.value = stored;
+    const mediaResolved = (cfg.media_resolved || "").trim();
+    const exportsResolved = (cfg.exports_resolved || "").trim();
+    const archivesResolved = (cfg.archives_resolved || "").trim();
+    const configResolved = (cfg.config_resolved || "").trim();
+    const onAndroid = Boolean(
+      (state.platform && state.platform.isAndroid) ||
+        document.documentElement.getAttribute("data-platform") === "android"
+    );
+
+    if (input) {
+      input.dataset.portablePath = stored;
+      input.readOnly = onAndroid;
+      input.value = onAndroid && mediaResolved ? mediaResolved : stored;
+    }
     if (hint) {
-      const resolved = (cfg.media_resolved || "").trim();
-      hint.textContent =
-        "App-owned library copies (PNG, MP4, MP3, PDF) grouped by generation chain. " +
-        "Text, lyrics, prompts, and metadata stay in archives.json. " +
-        "Default is the media folder next to the app. After Save you can move existing library files into the new folder; " +
-        "declining leaves them where they are. Archives still opens items left in the old project media folder." +
-        (resolved ? " Currently: " + resolved + "." : "");
+      if (onAndroid) {
+        hint.textContent =
+          "Managed automatically inside private Android app storage so your library, " +
+          "API key, OAuth tokens, Archives, and Lineage stay together on this device." +
+          (mediaResolved ? " Library folder: " + mediaResolved + "." : "") +
+          (archivesResolved ? " Archives DB: " + archivesResolved + " (+ lineage.sqlite)." : "") +
+          (configResolved ? " Settings: " + configResolved + "." : "");
+      } else {
+        hint.textContent =
+          "App-owned library copies (PNG, MP4, MP3, PDF) grouped by generation chain. " +
+          "Text, lyrics, prompts, and metadata stay in archives.json. " +
+          "Default is the media folder next to the app. After Save you can move existing library files into the new folder; " +
+          "declining leaves them where they are. Archives still opens items left in the old project media folder." +
+          (mediaResolved ? " Currently: " + mediaResolved + "." : "");
+      }
     }
     const expInput = $("#exports-folder-path");
     const expHint = $("#exports-folder-hint");
     const expStored = (cfg.exports || "exports").trim() || "exports";
-    if (expInput) expInput.value = expStored;
+    if (expInput) {
+      expInput.dataset.portablePath = expStored;
+      expInput.readOnly = onAndroid;
+      expInput.value = onAndroid && exportsResolved ? exportsResolved : expStored;
+    }
     if (expHint) {
-      const resolved = (cfg.exports_resolved || "").trim();
-      expHint.textContent =
-        "Where Save PNG / MP4 / MP3 / PDF / TXT dialogs open — every time, not the last folder you saved to. " +
-        "You can still pick another location for that one file. GENERATE does not write here. " +
-        "Default is the exports folder next to the app." +
-        (resolved ? " Currently: " + resolved + "." : "");
+      if (onAndroid) {
+        expHint.textContent =
+          "On Android, exporting PNG / MP4 / MP3 / PDF / TXT / JSON opens the system " +
+          "Share / Save sheet so you can pick Downloads, Drive, or any folder on your device." +
+          (exportsResolved ? " Staging folder: " + exportsResolved + "." : "");
+      } else {
+        expHint.textContent =
+          "Where Save PNG / MP4 / MP3 / PDF / TXT dialogs open — every time, not the last folder you saved to. " +
+          "You can still pick another location for that one file. GENERATE does not write here. " +
+          "Default is the exports folder next to the app." +
+          (exportsResolved ? " Currently: " + exportsResolved + "." : "");
+      }
     }
   }
 
@@ -7741,7 +7890,11 @@
       $("#google-workspace-credentials-path").value =
         workspaceCfg.credentials_path || "";
     }
-    void refreshGoogleWorkspaceAuthStatus();
+    if (boot && boot.googleWorkspaceStatus) {
+      updateGoogleWorkspaceAuthIndicators(boot.googleWorkspaceStatus);
+    } else {
+      void refreshGoogleWorkspaceAuthStatus();
+    }
 
     fillMediaFolderControls(boot.config && boot.config.paths);
 
@@ -8100,10 +8253,15 @@
       showToast("Python bridge not ready.");
       return;
     }
-    await persistSettingsNow({ applyDisplay: false });
+    await saveControlPanelSettings({
+      section: "models",
+      payload: collectModelsSettings(),
+      applyDisplay: false,
+      silent: true,
+    });
     clearGeminiApiKeyInputs();
     updateApiKeyIndicators();
-    showToast(typed ? "Gemini API key saved to config.yaml." : "Settings saved.");
+    showToast(typed ? "Gemini API key saved to config.yaml." : "Model settings saved.");
     if (state.pendingModelTier || hasMissingModelSettings(state.config)) {
       const tier =
         state.pendingModelTier ||
@@ -8150,6 +8308,160 @@
         saved.audio_model ||
         "",
     };
+  }
+
+  function collectModelsSettings() {
+    const savedGemini = (state.config && state.config.gemini) || {};
+    const gemini = {
+      text_model:
+        ($("#gemini-text-model") && $("#gemini-text-model").value.trim()) ||
+        savedGemini.text_model ||
+        "",
+      image_model:
+        ($("#gemini-image-model") && $("#gemini-image-model").value.trim()) ||
+        savedGemini.image_model ||
+        "",
+      video_model:
+        ($("#gemini-video-model") && $("#gemini-video-model").value.trim()) ||
+        savedGemini.video_model ||
+        "",
+      audio_model:
+        ($("#gemini-audio-model") && $("#gemini-audio-model").value.trim()) ||
+        savedGemini.audio_model ||
+        "",
+    };
+    const key = typedGeminiApiKey();
+    if (key) gemini.api_key = key;
+    return {
+      backend: { provider: "gemini" },
+      gemini: gemini,
+    };
+  }
+
+  function collectGenerationSettings() {
+    return {
+      gemini: {
+        google_search: $("#gemini-search") ? $("#gemini-search").checked : true,
+        two_pass_verify: $("#gemini-two-pass") ? $("#gemini-two-pass").checked : true,
+        use_tools: $("#gemini-use-tools") ? $("#gemini-use-tools").checked : false,
+        ocr_search_images: $("#gemini-ocr-search-images")
+          ? $("#gemini-ocr-search-images").checked
+          : true,
+        youtube_search_captions: $("#gemini-youtube-search-captions")
+          ? $("#gemini-youtube-search-captions").checked
+          : true,
+        temperature: $("#gemini-temp") ? Number($("#gemini-temp").value) || 0 : 0,
+      },
+      prompt: {
+        extra_instructions: ($("#system-extra") && $("#system-extra").value) || "",
+      },
+    };
+  }
+
+  function collectStorageSettings() {
+    const mediaEl = $("#media-folder-path");
+    const expEl = $("#exports-folder-path");
+    return {
+      paths: {
+        media: !mediaEl
+          ? "media"
+          : mediaEl.readOnly
+            ? mediaEl.dataset.portablePath || "media"
+            : mediaEl.value.trim() || "media",
+        exports: !expEl
+          ? "exports"
+          : expEl.readOnly
+            ? expEl.dataset.portablePath || "exports"
+            : expEl.value.trim() || "exports",
+      },
+    };
+  }
+
+  function collectAppearanceSettings() {
+    return {
+      ui: {
+        sound_enabled: $("#opt-sound") ? $("#opt-sound").checked : true,
+        sound_volume: clampSoundVolume(
+          $("#opt-sound-volume") ? $("#opt-sound-volume").value : state.soundVolume
+        ),
+        crt_enabled: false,
+        ui_scale: 1,
+        ui_font:
+          ($("#ui-font") && $("#ui-font").value) || state.uiFont || "inter",
+        ui_font_size: parseUiFontSize(
+          ($("#ui-font-size") && $("#ui-font-size").value) || state.uiFontSize
+        ),
+        app_theme: resolveAppThemeKey(
+          ($("#app-theme") && $("#app-theme").value) || state.appTheme || "light"
+        ),
+        custom_theme: {
+          desktop_color: state.customTheme.desktopColor,
+          window_color: state.customTheme.windowColor,
+          title_color: state.customTheme.titleColor,
+          text_color: state.customTheme.textColor,
+          font: state.customTheme.font || "sans",
+        },
+      },
+    };
+  }
+
+  function revertSettingsSection(section) {
+    const cfg = state.config || {};
+    if (section === "models") {
+      const gemini = cfg.gemini || {};
+      const liveModels = state.liveGeminiModels || [];
+      clearGeminiApiKeyInputs();
+      fillGeminiModalitySelect($("#gemini-text-model"), gemini.text_model || "", liveModels, "text");
+      fillGeminiModalitySelect($("#gemini-image-model"), gemini.image_model || "", liveModels, "image");
+      fillGeminiModalitySelect($("#gemini-video-model"), gemini.video_model || "", liveModels, "video");
+      fillGeminiModalitySelect($("#gemini-audio-model"), gemini.audio_model || "", liveModels, "audio");
+      updateApiKeyIndicators();
+      updateStudioBackendLabel({ config: cfg });
+      showToast("Reverted model changes.");
+      return;
+    }
+    if (section === "generation") {
+      const gemini = cfg.gemini || {};
+      const promptCfg = cfg.prompt || {};
+      if ($("#gemini-temp")) $("#gemini-temp").value = gemini.temperature ?? 0;
+      if ($("#gemini-search")) $("#gemini-search").checked = gemini.google_search !== false;
+      if ($("#gemini-two-pass")) $("#gemini-two-pass").checked = gemini.two_pass_verify !== false;
+      if ($("#gemini-use-tools")) $("#gemini-use-tools").checked = !!gemini.use_tools;
+      if ($("#gemini-ocr-search-images")) {
+        $("#gemini-ocr-search-images").checked = gemini.ocr_search_images !== false;
+      }
+      if ($("#gemini-youtube-search-captions")) {
+        $("#gemini-youtube-search-captions").checked = gemini.youtube_search_captions !== false;
+      }
+      if ($("#system-extra")) $("#system-extra").value = promptCfg.extra_instructions || "";
+      applyStudioEnableToolsFromConfig();
+      syncGeminiToolsAvailability();
+      showToast("Reverted generation changes.");
+      return;
+    }
+    if (section === "storage") {
+      fillMediaFolderControls(cfg.paths);
+      showToast("Reverted storage folder changes.");
+      return;
+    }
+    if (section === "appearance") {
+      const ui = cfg.ui || {};
+      if ($("#opt-sound")) {
+        $("#opt-sound").checked = ui.sound_enabled !== false;
+        state.soundEnabled = $("#opt-sound").checked;
+      }
+      applySoundVolume(ui.sound_volume != null ? ui.sound_volume : 100);
+      if ($("#opt-sound-volume")) {
+        $("#opt-sound-volume").disabled = !state.soundEnabled;
+      }
+      state.uiFont = resolveUiFontKey(ui.ui_font || "inter");
+      applyUiFont(state.uiFont);
+      applyUiFontSize(ui.ui_font_size != null ? ui.ui_font_size : UI_FONT_SIZE_DEFAULT);
+      state.appTheme = resolveAppThemeKey(ui.app_theme || "light");
+      if ($("#app-theme")) $("#app-theme").value = state.appTheme;
+      applyAppTheme(state.appTheme);
+      showToast("Reverted appearance changes.");
+    }
   }
 
   function collectSettings() {
@@ -8206,12 +8518,18 @@
         token_path: ".synthetic-text-extruder/google_workspace_token.json",
       },
       paths: {
-        media:
-          ($("#media-folder-path") && $("#media-folder-path").value.trim()) ||
-          "media",
-        exports:
-          ($("#exports-folder-path") && $("#exports-folder-path").value.trim()) ||
-          "exports",
+        media: (function () {
+          const el = $("#media-folder-path");
+          if (!el) return "media";
+          if (el.readOnly) return el.dataset.portablePath || "media";
+          return el.value.trim() || "media";
+        })(),
+        exports: (function () {
+          const el = $("#exports-folder-path");
+          if (!el) return "exports";
+          if (el.readOnly) return el.dataset.portablePath || "exports";
+          return el.value.trim() || "exports";
+        })(),
       },
       ui: {
         sound_enabled: $("#opt-sound").checked,
@@ -8279,9 +8597,6 @@
     if (next === "google") next = "workspace";
     if (next === "display") next = "appearance";
     const prevPage = state.settingsPage;
-    if (!opts.skipSave && prevPage && prevPage !== next) {
-      void persistSettingsNow({ applyDisplay: true });
-    }
     state.settingsPage = next;
     document.querySelectorAll(".settings-nav-item").forEach((btn) => {
       const selected = btn.getAttribute("data-settings-page") === next;
@@ -8292,6 +8607,13 @@
       const id = pane.getAttribute("data-control-pane");
       pane.hidden = id !== next;
     });
+    if (next === "models") {
+      updateApiKeyIndicators();
+    } else if (next === "workspace") {
+      void refreshGoogleWorkspaceAuthStatus();
+    } else if (next === "storage") {
+      fillMediaFolderControls(state.config && state.config.paths);
+    }
     if (
       !opts.skipModelsFetch &&
       next === "models" &&
@@ -8473,6 +8795,7 @@
       state.creations.filter((c) => c.id !== creation.id)
     );
     renderArchives();
+    void refreshArchivesFromBackend();
     renderDocument(creation);
     openWindow("viewer");
     focusWindow("viewer");
@@ -8578,6 +8901,7 @@
       state.creations.filter((c) => c.id !== creation.id)
     );
     renderArchives();
+    void refreshArchivesFromBackend();
     state.viewerTab = "extracted";
     renderDocument(creation);
     openWindow("viewer");
@@ -8600,6 +8924,7 @@
       state.creations.filter((c) => c.id !== creation.id)
     );
     renderArchives();
+    void refreshArchivesFromBackend();
     state.viewerTab = "layout";
     renderDocument(creation);
     openWindow("viewer");
@@ -11727,7 +12052,6 @@
               gemini: currentGeminiUiConfig(),
             },
           });
-          void persistSettingsNow({ applyDisplay: false });
         });
       }
     );
@@ -11736,31 +12060,14 @@
       $("#gemini-search").addEventListener("change", () => {
         syncGeminiTwoPassAvailability();
         syncGeminiSearchEnrichmentAvailability();
-        syncStudioToolsPanel();
-        persistSettingsSoon({ applyDisplay: false });
       });
     }
 
     if ($("#gemini-use-tools")) {
       $("#gemini-use-tools").addEventListener("change", () => {
         syncGeminiToolsAvailability();
-        persistSettingsSoon({ applyDisplay: false });
       });
     }
-
-    [
-      "gemini-two-pass",
-      "gemini-ocr-search-images",
-      "gemini-youtube-search-captions",
-      "gemini-temp",
-      "system-extra",
-    ].forEach((id) => {
-      const el = $("#" + id);
-      if (!el) return;
-      el.addEventListener("change", () => {
-        persistSettingsSoon({ applyDisplay: false });
-      });
-    });
 
     if ($("#studio-enable-tools")) {
       $("#studio-enable-tools").addEventListener("change", () => {
@@ -11803,10 +12110,78 @@
         void saveGeminiApiKeyFromControls();
       });
     }
+    if ($("#btn-save-models-settings")) {
+      $("#btn-save-models-settings").addEventListener("click", () => {
+        void saveControlPanelSettings({
+          section: "models",
+          payload: collectModelsSettings(),
+          applyDisplay: false,
+          toastMessage: "Model settings saved.",
+        });
+      });
+    }
+    if ($("#btn-revert-models-settings")) {
+      $("#btn-revert-models-settings").addEventListener("click", () => {
+        revertSettingsSection("models");
+      });
+    }
+    if ($("#btn-save-generation-settings")) {
+      $("#btn-save-generation-settings").addEventListener("click", () => {
+        void saveControlPanelSettings({
+          section: "generation",
+          payload: collectGenerationSettings(),
+          applyDisplay: false,
+          toastMessage: "Generation settings saved.",
+        });
+      });
+    }
+    if ($("#btn-revert-generation-settings")) {
+      $("#btn-revert-generation-settings").addEventListener("click", () => {
+        revertSettingsSection("generation");
+      });
+    }
+    if ($("#btn-save-storage-settings")) {
+      $("#btn-save-storage-settings").addEventListener("click", () => {
+        void saveControlPanelSettings({
+          section: "storage",
+          payload: collectStorageSettings(),
+          applyDisplay: false,
+          toastMessage: "Storage folders saved.",
+        });
+      });
+    }
+    if ($("#btn-revert-storage-settings")) {
+      $("#btn-revert-storage-settings").addEventListener("click", () => {
+        revertSettingsSection("storage");
+      });
+    }
+    if ($("#btn-save-appearance-settings")) {
+      $("#btn-save-appearance-settings").addEventListener("click", () => {
+        void saveControlPanelSettings({
+          section: "appearance",
+          payload: collectAppearanceSettings(),
+          applyDisplay: true,
+          toastMessage: "Appearance settings saved.",
+        });
+      });
+    }
+    if ($("#btn-revert-appearance-settings")) {
+      $("#btn-revert-appearance-settings").addEventListener("click", () => {
+        revertSettingsSection("appearance");
+      });
+    }
 
     if ($("#btn-gemini-refresh-models")) {
       $("#btn-gemini-refresh-models").addEventListener("click", async () => {
-        await persistSettingsNow({ applyDisplay: false });
+        if (typedGeminiApiKey()) {
+          await saveControlPanelSettings({
+            section: "models",
+            payload: { gemini: { api_key: typedGeminiApiKey() } },
+            applyDisplay: false,
+            silent: true,
+          });
+          clearGeminiApiKeyInputs();
+        }
         void refreshGeminiModelsForControlPanel();
       });
     }
@@ -11827,7 +12202,6 @@
         if ($("#media-folder-path")) {
           $("#media-folder-path").value = res.path || "media";
         }
-        void persistSettingsNow({ applyDisplay: false });
       });
     }
 
@@ -11836,7 +12210,6 @@
         if ($("#media-folder-path")) {
           $("#media-folder-path").value = "media";
         }
-        void persistSettingsNow({ applyDisplay: false });
       });
     }
 
@@ -11856,7 +12229,6 @@
         if ($("#exports-folder-path")) {
           $("#exports-folder-path").value = res.path || "exports";
         }
-        void persistSettingsNow({ applyDisplay: false });
       });
     }
 
@@ -11865,7 +12237,6 @@
         if ($("#exports-folder-path")) {
           $("#exports-folder-path").value = "exports";
         }
-        void persistSettingsNow({ applyDisplay: false });
       });
     }
 
@@ -11893,7 +12264,14 @@
         }
         if (res.message) showToast(res.message);
         updateGoogleWorkspaceAuthIndicators(res);
-        void persistSettingsNow({ applyDisplay: false });
+        if (res.path) {
+          void saveControlPanelSettings({
+            section: "workspace",
+            payload: { google_workspace: { credentials_path: res.path } },
+            applyDisplay: false,
+            silent: true,
+          });
+        }
       });
     }
 
@@ -11944,7 +12322,12 @@
               (state.config.gmail && state.config.gmail.credentials_path))) ||
           "";
         if (saved !== path) {
-          await persistSettingsNow({ applyDisplay: false });
+          await saveControlPanelSettings({
+            section: "workspace",
+            payload: { google_workspace: { credentials_path: path } },
+            applyDisplay: false,
+            silent: true,
+          });
         }
         const authorize = a.authorize_google_workspace || a.authorize_gmail;
         beginBusy("Google Workspace", "Opening Google sign-in…", { delayMs: 0 });
@@ -11982,7 +12365,6 @@
         $("#opt-sound-volume").disabled = !state.soundEnabled;
       }
       if (state.soundEnabled) playUiSound("notify");
-      persistSettingsSoon({ applyDisplay: true });
     });
     let _soundVolPreviewTimer = null;
     if ($("#opt-sound-volume")) {
@@ -11999,37 +12381,36 @@
         // Final settle after drag; input debounce may already have previewed.
         clearTimeout(_soundVolPreviewTimer);
         applySoundVolume($("#opt-sound-volume").value, { preview: true });
-        persistSettingsSoon({ applyDisplay: true });
       });
     }
     if ($("#app-theme")) {
       $("#app-theme").addEventListener("change", () => {
         applyAppTheme($("#app-theme").value);
-        persistSettingsSoon({ applyDisplay: true });
       });
     }
     if ($("#ui-font")) {
       $("#ui-font").addEventListener("change", () => {
         applyUiFont($("#ui-font").value);
-        persistSettingsSoon({ applyDisplay: true });
       });
     }
     if ($("#ui-font-size")) {
       $("#ui-font-size").addEventListener("change", () => {
         applyUiFontSize($("#ui-font-size").value);
-        persistSettingsSoon({ applyDisplay: true });
       });
     }
 
-    const flushSettingsOnHide = () => {
-      if (_settingsSaveTimer || state.focused === "control") {
-        void persistSettingsNow({ applyDisplay: true });
-      }
-    };
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") flushSettingsOnHide();
+      if (document.visibilityState === "visible") {
+        if (!state.bootstrapped) {
+          void refreshSettingsFromBackend();
+        } else if (state.focused === "control") {
+          void refreshGoogleWorkspaceAuthStatus();
+          updateApiKeyIndicators();
+        } else if (state.focused === "library") {
+          void refreshArchivesFromBackend();
+        }
+      }
     });
-    window.addEventListener("pagehide", flushSettingsOnHide);
 
     wireImageEditEvents();
     wireVideoEditEvents();
@@ -12079,6 +12460,7 @@
         if (vidOpt) vidOpt.remove();
         if ($("#btn-edit-video")) $("#btn-edit-video").hidden = true;
       }
+      state.bootstrapped = true;
       state.config = boot.config;
       if (Array.isArray(boot.geminiTools)) {
         state.geminiToolsCatalog = boot.geminiTools.slice();

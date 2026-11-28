@@ -121,6 +121,11 @@ def _active_project_root() -> Path:
     return configured_data_dir() or PROJECT_ROOT
 
 
+def project_root() -> Path:
+    """Return the active writable project/data root (honors Android data dir & test overrides)."""
+    return _active_project_root()
+
+
 def _active_config_path() -> Path:
     if DEFAULT_CONFIG_PATH != _INITIAL_CONFIG_PATH:
         return DEFAULT_CONFIG_PATH
@@ -203,6 +208,12 @@ def load_config() -> dict[str, Any]:
         _coerce_gemini_backend(cfg)
         cfg["gemini"] = normalize_gemini_cfg(cfg.get("gemini"))
         cfg["google_workspace"] = normalize_google_workspace_cfg(cfg)
+        if not cfg["google_workspace"].get("credentials_path"):
+            private_client = cfg_path.parent / ".synthetic-text-extruder" / "google_oauth_client.json"
+            if private_client.is_file():
+                cfg["google_workspace"]["credentials_path"] = (
+                    ".synthetic-text-extruder/google_oauth_client.json"
+                )
 
         paths = cfg.setdefault("paths", {})
         if not paths.get("archives"):
@@ -309,14 +320,21 @@ def save_config(updates: dict[str, Any], existing: dict[str, Any] | None = None)
 
         updates_copy = copy.deepcopy(updates)
         _apply_api_key_update(updates_copy, "gemini")
-        # Prevent a blank/token-path credentials_path from wiping an imported client JSON
+        # Prevent a blank/null/token-path credentials_path from wiping an imported client JSON
+        # unless explicitly cleared via disconnect (_clear_credentials=True).
         gw_upd = updates_copy.get("google_workspace")
-        if isinstance(gw_upd, dict) and "credentials_path" in gw_upd:
-            raw_cred = gw_upd.get("credentials_path")
-            if _is_bogus_credentials_path(raw_cred):
-                gw_upd = dict(gw_upd)
-                gw_upd.pop("credentials_path", None)
-                updates_copy["google_workspace"] = gw_upd
+        if isinstance(gw_upd, dict):
+            gw_upd = dict(gw_upd)
+            explicit_clear = bool(gw_upd.pop("_clear_credentials", False))
+            if "credentials_path" in gw_upd and not explicit_clear:
+                raw_cred = gw_upd.get("credentials_path")
+                if (
+                    raw_cred is None
+                    or str(raw_cred).strip() == ""
+                    or _is_bogus_credentials_path(raw_cred)
+                ):
+                    gw_upd.pop("credentials_path", None)
+            updates_copy["google_workspace"] = gw_upd
 
         merged = _deep_merge(current, updates_copy)
         _coerce_gemini_backend(merged)

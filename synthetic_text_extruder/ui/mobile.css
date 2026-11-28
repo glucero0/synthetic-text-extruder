@@ -382,6 +382,10 @@ html[data-platform="android"][data-posture="expanded"] .lineage-viewer-pane {
 html[data-platform="android"][data-video-editor="false"] #btn-edit-video,
 html[data-platform="android"][data-video-editor="false"] option[value="video-edit"],
 html[data-platform="android"] #btn-pick-media-folder,
-html[data-platform="android"] #btn-pick-exports-folder {
+html[data-platform="android"] #btn-reset-media-folder,
+html[data-platform="android"] #btn-pick-exports-folder,
+html[data-platform="android"] #btn-reset-exports-folder,
+html[data-platform="android"] #storage-desktop-ffmpeg-hint,
+html[data-platform="android"] #storage-save-actions {
   display: none !important;
 }

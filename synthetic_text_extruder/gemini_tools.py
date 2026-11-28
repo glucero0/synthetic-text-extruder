@@ -135,7 +135,7 @@ def normalize_tool_aliases(aliases: list[str] | None) -> list[str]:
 
 
 def _require_absolute_path(path_str: str) -> Path:
-    from .config import PROJECT_ROOT
+    from .config import project_root
     from .platform_env import configured_workspace_dir, is_android
 
     raw = (path_str or "").strip()
@@ -144,7 +144,7 @@ def _require_absolute_path(path_str: str) -> Path:
     p = Path(raw)
     if not p.is_absolute():
         if is_android():
-            base = configured_workspace_dir() or (PROJECT_ROOT / "workspace")
+            base = configured_workspace_dir() or (project_root() / "workspace")
             base.mkdir(parents=True, exist_ok=True)
             resolved_base = base.resolve()
             resolved = (resolved_base / p).resolve(strict=False)

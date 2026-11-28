@@ -417,6 +417,74 @@ def test_oauth_token_preserves_subset_scopes_and_survives_transient_offline(monk
     assert status["granted_products"] == ["Gmail"]
 
 
+def test_android_data_dir_resolves_media_exports_and_preserves_oauth_on_tab_save(monkeypatch, tmp_path):
+    """Ensure media/exports resolve under ANDROID DATA_DIR (not bundle root) and UI tab saves never wipe Workspace."""
+    from synthetic_text_extruder import media_store
+
+    data_root = tmp_path / "android_files_dir"
+    data_root.mkdir(parents=True)
+    monkeypatch.setenv(platform_env.PLATFORM_ENV_VAR, "android")
+    monkeypatch.setenv(platform_env.DATA_DIR_ENV_VAR, str(data_root))
+
+    # Even WITHOUT monkeypatching PROJECT_ROOT, DATA_DIR_ENV_VAR must drive config, archives, media, and exports
+    assert config.project_root() == data_root.resolve()
+    assert media_store.media_dir() == (data_root / "media").resolve()
+    assert media_store.exports_dir() == (data_root / "exports").resolve()
+    assert (data_root / "media").is_dir()
+    assert (data_root / "exports").is_dir()
+
+    api = Api()
+    # Save API key + import OAuth client + import OAuth token without client_secret (backfilled from client JSON)
+    api.save_settings({"gemini": {"api_key": "AIza-android-persist"}})
+    client_res = api.import_google_workspace_json(
+        json.dumps(
+            {
+                "installed": {
+                    "client_id": "999.apps.googleusercontent.com",
+                    "client_secret": "sec-xyz",
+                    "token_uri": "https://oauth2.googleapis.com/token",
+                }
+            }
+        )
+    )
+    assert client_res["ok"] is True
+
+    token_res = api.import_google_workspace_json(
+        json.dumps(
+            {
+                "access_token": "ya29.live-token",
+                "refresh_token": "1//persist-refresh",
+                "scope": f"{google_auth.GMAIL_MODIFY} {google_auth.DRIVE_READONLY}",
+            }
+        )
+    )
+    assert token_res["ok"] is True
+    assert token_res["authorized"] is True
+
+    # Simulate a Settings tab switch sending blank api_key and null credentials_path
+    saved = api.save_settings(
+        {
+            "gemini": {"api_key": ""},
+            "google_workspace": {"credentials_path": None},
+            "paths": {"media": "media", "exports": "exports"},
+        }
+    )
+    assert saved["ok"] is True
+    assert saved["config"]["gemini"]["api_key_set"] is True
+    assert (
+        saved["config"]["google_workspace"]["credentials_path"]
+        == ".synthetic-text-extruder/google_oauth_client.json"
+    )
+    assert saved["googleWorkspaceStatus"]["authorized"] is True
+    assert saved["googleWorkspaceStatus"]["has_client_json"] is True
+
+    snap = api.get_settings_state()
+    assert snap["config"]["gemini"]["api_key_set"] is True
+    assert snap["googleWorkspaceStatus"]["authorized"] is True
+    assert snap["config"]["paths"]["media_resolved"] == str((data_root / "media").resolve())
+    assert snap["config"]["paths"]["exports_resolved"] == str((data_root / "exports").resolve())
+
+
 def test_android_server_rpc_auth_and_html_injection(monkeypatch, tmp_path):
     monkeypatch.setenv(platform_env.PLATFORM_ENV_VAR, "android")
     monkeypatch.setenv(platform_env.DATA_DIR_ENV_VAR, str(tmp_path))

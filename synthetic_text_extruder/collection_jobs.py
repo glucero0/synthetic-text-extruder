@@ -258,9 +258,10 @@ def _lookup_from_config(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     if not path:
         return {}
     try:
+        from .config import archives_path
         from .storage import ArchiveStore
 
-        store = ArchiveStore(path=Path(path))
+        store = ArchiveStore(path=archives_path(config))
         return {
             str(item.get("id") or ""): item
             for item in store.load()

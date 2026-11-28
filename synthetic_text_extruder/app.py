@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -12,7 +13,7 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 
 from .api import Api
-from .config import PROJECT_ROOT, load_config, save_config
+from .config import load_config, project_root, save_config
 from .media_store import media_dir
 
 logging.basicConfig(
@@ -28,11 +29,22 @@ UI_DIR = Path(__file__).resolve().parent / "ui"
 _api_bridge: Api | None = None
 
 
+def _sanitize_json_numbers(value: Any) -> Any:
+    """Replace NaN / Infinity floats with None so browser JSON.parse never fails."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {k: _sanitize_json_numbers(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json_numbers(v) for v in value]
+    return value
+
+
 class _AppRequestHandler(SimpleHTTPRequestHandler):
     """Serve the web UI and configured media folder over the same localhost origin."""
 
     ui_root: Path = UI_DIR
-    media_root: Path = PROJECT_ROOT / "media"
+    media_root: Path = project_root() / "media"
     fallback_media_root: Path | None = None
 
     def __init__(self, *args, **kwargs):
@@ -88,7 +100,11 @@ class _AppRequestHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
-        body = json.dumps(payload).encode("utf-8")
+        try:
+            raw_json = json.dumps(payload, allow_nan=False)
+        except ValueError:
+            raw_json = json.dumps(_sanitize_json_numbers(payload), allow_nan=False)
+        body = raw_json.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -146,7 +162,7 @@ def set_media_http_root(path: Path) -> None:
     root = Path(path).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
     _AppRequestHandler.media_root = root
-    default = (PROJECT_ROOT / "media").resolve()
+    default = (project_root() / "media").resolve()
     _AppRequestHandler.fallback_media_root = None if root == default else default
     logger.info("Media folder: %s", root)
 

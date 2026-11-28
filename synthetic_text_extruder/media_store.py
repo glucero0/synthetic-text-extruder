@@ -10,7 +10,15 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from .config import PROJECT_ROOT, load_config
+from .config import PACKAGE_ROOT, PROJECT_ROOT, load_config, project_root
+
+_INITIAL_MEDIA_PROJECT_ROOT = PROJECT_ROOT
+
+
+def _active_media_project_root() -> Path:
+    if PROJECT_ROOT != _INITIAL_MEDIA_PROJECT_ROOT:
+        return PROJECT_ROOT
+    return project_root()
 
 _SAFE_ID = re.compile(r"[^a-zA-Z0-9_-]+")
 
@@ -64,7 +72,7 @@ def _folder_from_paths(config: dict[str, Any] | None, key: str, default: str) ->
     rel = ((cfg.get("paths") or {}).get(key) or default).strip() or default
     path = Path(rel).expanduser()
     if not path.is_absolute():
-        path = PROJECT_ROOT / path
+        path = _active_media_project_root() / path
     path.mkdir(parents=True, exist_ok=True)
     return path.resolve()
 
@@ -79,12 +87,12 @@ def exports_dir(config: dict[str, Any] | None = None) -> Path:
 
 
 def default_exports_dir() -> Path:
-    return (PROJECT_ROOT / "exports").resolve()
+    return (_active_media_project_root() / "exports").resolve()
 
 
 def default_media_dir() -> Path:
     """Built-in project `media/` folder (used as a read fallback)."""
-    return (PROJECT_ROOT / "media").resolve()
+    return (_active_media_project_root() / "media").resolve()
 
 
 def media_read_roots(config: dict[str, Any] | None = None) -> list[Path]:
@@ -94,6 +102,9 @@ def media_read_roots(config: dict[str, Any] | None = None) -> list[Path]:
     legacy = default_media_dir()
     if legacy != current:
         roots.append(legacy)
+    bundle_media = (PACKAGE_ROOT.parent / "media").resolve()
+    if bundle_media not in roots and bundle_media.is_dir():
+        roots.append(bundle_media)
     return roots
 
 
@@ -208,7 +219,7 @@ def stored_media_path(dest: Path) -> str:
     if safe.name in {".", ".."} or ".." in safe.parts:
         raise ValueError("Invalid media path")
     try:
-        rel = safe.relative_to(PROJECT_ROOT.resolve())
+        rel = safe.relative_to(_active_media_project_root().resolve())
     except ValueError:
         return safe.as_posix()
     if ".." in rel.parts:
@@ -271,7 +282,7 @@ def resolve_path_under_folder(media_path: str | None, folder: Path) -> Path | No
     if raw.is_absolute():
         candidates.append(raw)
     else:
-        candidates.append(PROJECT_ROOT / raw)
+        candidates.append(_active_media_project_root() / raw)
         if raw.parts and raw.parts[0].lower() == "media":
             candidates.append(root / Path(*raw.parts[1:]))
         elif len(raw.parts) <= 2 and not raw.is_absolute():
@@ -611,10 +622,11 @@ def resolve_media_path(media_path: str | None, config: dict[str, Any] | None = N
             dest = _join_rel_under_dir(root, rel_parts)
             if dest is not None and dest.is_file():
                 return dest
-        dest = _join_rel_under_dir(PROJECT_ROOT / "media", rel_parts) if rel_parts else None
+        active_root = _active_media_project_root()
+        dest = _join_rel_under_dir(active_root / "media", rel_parts) if rel_parts else None
         if dest is not None and dest.is_file():
             try:
-                dest.relative_to((PROJECT_ROOT / "media").resolve())
+                dest.relative_to((active_root / "media").resolve())
                 return dest
             except (OSError, ValueError):
                 pass

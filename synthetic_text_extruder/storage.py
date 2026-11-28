@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,26 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with tmp_path.open("w", encoding="utf-8") as fh:
+            json.dump(payload, fh, indent=2, ensure_ascii=False)
+            fh.flush()
+            try:
+                os.fsync(fh.fileno())
+            except OSError:
+                pass
+        os.replace(tmp_path, path)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
 def _ensure_ids(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for item in items:
         if not item.get("id"):
@@ -27,25 +48,42 @@ def _ensure_ids(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 class ArchiveStore:
     def __init__(self, path: Path | None = None) -> None:
-        self.path = path or archives_path(load_config())
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        if not self.path.exists():
-            self.save(list(INITIAL_PRESET_CREATIONS))
+        self._explicit_path = Path(path) if path is not None else None
+        target = self.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            self.save([dict(x) for x in INITIAL_PRESET_CREATIONS])
+
+    @property
+    def path(self) -> Path:
+        if self._explicit_path is not None:
+            return self._explicit_path
+        return archives_path(load_config())
+
+    @path.setter
+    def path(self, value: Path | None) -> None:
+        self._explicit_path = Path(value) if value is not None else None
 
     def load(self) -> list[dict[str, Any]]:
+        target = self.path
         try:
-            with self.path.open("r", encoding="utf-8") as fh:
+            with target.open("r", encoding="utf-8") as fh:
                 data = json.load(fh)
             if isinstance(data, list):
                 return _ensure_ids(data)
+        except FileNotFoundError:
+            defaults = _ensure_ids([dict(x) for x in INITIAL_PRESET_CREATIONS])
+            try:
+                _atomic_write_json(target, defaults)
+            except OSError:
+                pass
+            return defaults
         except (OSError, json.JSONDecodeError):
             pass
         return _ensure_ids([dict(x) for x in INITIAL_PRESET_CREATIONS])
 
     def save(self, items: list[dict[str, Any]]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("w", encoding="utf-8") as fh:
-            json.dump(_ensure_ids(items), fh, indent=2, ensure_ascii=False)
+        _atomic_write_json(self.path, _ensure_ids(items))
 
     def upsert(self, creation: dict[str, Any]) -> dict[str, Any]:
         items = self.load()
@@ -112,7 +150,17 @@ class PromptStore:
     """Named prompt snippets for Prompt Editor / Creation Studio insert."""
 
     def __init__(self, path: Path | None = None) -> None:
-        self.path = path or prompts_path(load_config())
+        self._explicit_path = Path(path) if path is not None else None
+
+    @property
+    def path(self) -> Path:
+        if self._explicit_path is not None:
+            return self._explicit_path
+        return prompts_path(load_config())
+
+    @path.setter
+    def path(self, value: Path | None) -> None:
+        self._explicit_path = Path(value) if value is not None else None
 
     def load(self) -> list[dict[str, Any]]:
         try:
@@ -129,11 +177,9 @@ class PromptStore:
         return []
 
     def save(self, items: list[dict[str, Any]]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         normalized = [_normalize_prompt(x) for x in items if isinstance(x, dict)]
         normalized.sort(key=lambda p: (p.get("name") or "").lower())
-        with self.path.open("w", encoding="utf-8") as fh:
-            json.dump(normalized, fh, indent=2, ensure_ascii=False)
+        _atomic_write_json(self.path, normalized)
 
     def upsert(self, prompt: dict[str, Any]) -> dict[str, Any]:
         prompt = _normalize_prompt(prompt)

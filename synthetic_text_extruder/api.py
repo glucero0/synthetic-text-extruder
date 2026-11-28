@@ -235,14 +235,17 @@ class Api:
     # ── Catalog / config ──────────────────────────────────────────────
 
     def get_bootstrap(self) -> dict[str, Any]:
+        self.config = load_config()
         creations = self.store.load()
         aliases = merged_retired_aliases(self.config.get("gemini") or {})
+        from .google_auth import google_auth_status
         from .platform_env import platform_capabilities
 
         return {
             "version": __version__,
             "platform": platform_capabilities(),
             "config": self._public_config(),
+            "googleWorkspaceStatus": google_auth_status(self.config),
             "suggestedGeminiModels": [],
             "retiredGeminiModels": sorted(
                 {_gemini_model_id(k).lower() for k in aliases if _gemini_model_id(k)}
@@ -255,6 +258,18 @@ class Api:
             "prompts": self.prompt_store.load(),
             "modelStatus": provider_status(self.config),
             "geminiTools": self._gemini_tools_catalog(),
+        }
+
+    def get_settings_state(self) -> dict[str, Any]:
+        """Lightweight config + Google Workspace auth snapshot for Settings screen sync."""
+        self.config = load_config()
+        from .google_auth import google_auth_status
+
+        return {
+            "ok": True,
+            "config": self._public_config(),
+            "googleWorkspaceStatus": google_auth_status(self.config),
+            "modelStatus": provider_status(self.config),
         }
 
     def _gemini_tools_catalog(self) -> list[dict[str, str]]:
@@ -270,13 +285,17 @@ class Api:
         """Whether Google Workspace OAuth client + token are configured."""
         from .google_auth import google_auth_status
 
+        self.config = load_config()
         return google_auth_status(self.config)
 
     def authorize_google_workspace(self) -> dict[str, Any]:
         """Run OAuth flow for Gmail, Drive, Docs, Calendar, and Tasks (opens browser)."""
         from .google_auth import authorize_google
 
-        return authorize_google(self.config)
+        self.config = load_config()
+        res = authorize_google(self.config)
+        self.config = load_config()
+        return res
 
     def import_google_workspace_json(self, raw_json: str) -> dict[str, Any]:
         """Import either a Google OAuth client JSON or an authorized token JSON."""
@@ -464,6 +483,7 @@ class Api:
         else:
             gemini["api_key_set"] = bool(resolve_gemini_key(cfg.get("gemini") or {}))
 
+        from .config import _active_config_path, archives_path
         from .media_store import exports_dir, media_dir
 
         paths = dict(cfg.get("paths") or {})
@@ -475,6 +495,11 @@ class Api:
             paths["exports_resolved"] = str(exports_dir(cfg))
         except OSError:
             paths["exports_resolved"] = str(paths.get("exports") or "exports")
+        try:
+            paths["archives_resolved"] = str(archives_path(cfg))
+            paths["config_resolved"] = str(_active_config_path())
+        except OSError:
+            pass
 
         return {
             "backend": {"provider": "gemini"},
@@ -582,9 +607,12 @@ class Api:
         self.config = save_config(updates, existing=self.config)
         self._apply_media_http_root()
 
+        from .google_auth import google_auth_status
+
         result: dict[str, Any] = {
             "ok": True,
             "config": self._public_config(),
+            "googleWorkspaceStatus": google_auth_status(self.config),
             "modelStatus": provider_status(self.config),
             "message": "Settings saved.",
         }

@@ -164,6 +164,11 @@ def test_settings_html_exposes_gemini_api_key_fields():
     )
     assert 'id="gemini-key"' in html
     assert 'id="btn-save-gemini-key"' in html
+    assert 'id="btn-save-models-settings"' in html
+    assert 'id="btn-save-generation-settings"' in html
+    assert 'id="btn-save-storage-settings"' in html
+    assert 'id="btn-save-appearance-settings"' in html
+    assert "Settings save when you switch pages" not in html
     assert 'id="gemini-key-google"' not in html
     assert 'id="gemini-api-settings"' not in html
     assert 'data-settings-page="workspace">Workspace</button>' in html

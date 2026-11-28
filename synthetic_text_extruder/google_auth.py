@@ -129,7 +129,59 @@ def missing_requested_scopes(creds: Any | None) -> list[str]:
     return [scope for scope in GOOGLE_SCOPES if not has_scope(creds, scope)]
 
 
-def _load_stored_credentials(path: Path) -> Any | None:
+def _client_info_from_file(path: Path | None) -> dict[str, str]:
+    """Extract client_id / client_secret / token_uri from an OAuth client JSON if available."""
+    candidates: list[Path] = []
+    if path is not None:
+        candidates.append(path)
+    default_client = expand_path(DEFAULT_CLIENT_REL)
+    if default_client not in candidates:
+        candidates.append(default_client)
+    for cand in candidates:
+        if not cand.is_file():
+            continue
+        try:
+            data = json.loads(cand.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(data, dict):
+            continue
+        for key in ("installed", "web"):
+            block = data.get(key)
+            if isinstance(block, dict) and str(block.get("client_id") or "").strip():
+                return {
+                    "client_id": str(block.get("client_id") or "").strip(),
+                    "client_secret": str(block.get("client_secret") or "").strip(),
+                    "token_uri": str(block.get("token_uri") or "https://oauth2.googleapis.com/token").strip(),
+                }
+    return {}
+
+
+def _normalize_token_dict(
+    raw: dict[str, Any],
+    *,
+    client_fallback: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    info = dict(raw)
+    if not info.get("token") and info.get("access_token"):
+        info["token"] = info["access_token"]
+    if not isinstance(info.get("scopes"), list) and isinstance(info.get("scope"), str):
+        parsed_scopes = [s.strip() for s in info["scope"].split() if s.strip()]
+        if parsed_scopes:
+            info["scopes"] = parsed_scopes
+    if client_fallback:
+        for field in ("client_id", "client_secret", "token_uri"):
+            if not str(info.get(field) or "").strip() and client_fallback.get(field):
+                info[field] = client_fallback[field]
+    if not str(info.get("token_uri") or "").strip():
+        info["token_uri"] = "https://oauth2.googleapis.com/token"
+    return info
+
+
+def _load_stored_credentials(
+    path: Path,
+    cfg: dict[str, Any] | None = None,
+) -> Any | None:
     if not path.is_file():
         return None
     try:
@@ -138,26 +190,53 @@ def _load_stored_credentials(path: Path) -> Any | None:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             return None
-        info = dict(raw)
-        if not info.get("token") and info.get("access_token"):
-            info["token"] = info["access_token"]
+        fallback = _client_info_from_file(credentials_path(cfg) if cfg else None)
+        info = _normalize_token_dict(raw, client_fallback=fallback)
         stored_scopes = info.get("scopes")
-        if isinstance(stored_scopes, list) and stored_scopes:
-            return Credentials.from_authorized_user_info(info)
-        return Credentials.from_authorized_user_info(info, GOOGLE_SCOPES)
+        scopes = (
+            [str(s).strip() for s in stored_scopes if str(s).strip()]
+            if isinstance(stored_scopes, list) and stored_scopes
+            else list(GOOGLE_SCOPES)
+        )
+        has_refresh_fields = bool(
+            str(info.get("refresh_token") or "").strip()
+            and str(info.get("client_id") or "").strip()
+            and str(info.get("client_secret") or "").strip()
+        )
+        if has_refresh_fields:
+            if isinstance(stored_scopes, list) and stored_scopes:
+                return Credentials.from_authorized_user_info(info)
+            return Credentials.from_authorized_user_info(info, scopes)
+        tok = str(info.get("token") or "").strip()
+        if tok:
+            return Credentials(
+                token=tok,
+                refresh_token=str(info.get("refresh_token") or "").strip() or None,
+                token_uri=str(info.get("token_uri") or "https://oauth2.googleapis.com/token"),
+                client_id=str(info.get("client_id") or "").strip() or None,
+                client_secret=str(info.get("client_secret") or "").strip() or None,
+                scopes=scopes,
+            )
+        return None
     except Exception as exc:  # noqa: BLE001
         logger.info("Could not load Google token: %s", exc)
         return None
 
 
-def _save_credentials(creds: Any, path: Path) -> None:
+def _atomic_write_text(path: Path, content: str) -> None:
     import os
     import uuid
 
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp.write_text(creds.to_json(), encoding="utf-8")
+        with tmp.open("w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            try:
+                os.fsync(fh.fileno())
+            except OSError:
+                pass
         os.replace(tmp, path)
     finally:
         if tmp.exists():
@@ -165,6 +244,25 @@ def _save_credentials(creds: Any, path: Path) -> None:
                 tmp.unlink()
             except OSError:
                 pass
+
+
+def _save_credentials(creds: Any, path: Path) -> None:
+    serialized = creds.to_json()
+    if not getattr(creds, "refresh_token", None) and path.is_file():
+        try:
+            prev = json.loads(path.read_text(encoding="utf-8"))
+            cur = json.loads(serialized)
+            if (
+                isinstance(prev, dict)
+                and isinstance(cur, dict)
+                and str(prev.get("refresh_token") or "").strip()
+                and not str(cur.get("refresh_token") or "").strip()
+            ):
+                cur["refresh_token"] = prev["refresh_token"]
+                serialized = json.dumps(cur, indent=2)
+        except Exception:  # noqa: BLE001
+            pass
+    _atomic_write_text(path, serialized)
 
 
 def _refresh_credentials(creds: Any) -> Any:
@@ -236,7 +334,6 @@ def classify_google_oauth_json(data: Any) -> str:
         block = data.get(key)
         if isinstance(block, dict) and str(block.get("client_id") or "").strip():
             return "client"
-    has_client = bool(str(data.get("client_id") or "").strip())
     has_token_field = bool(
         str(data.get("refresh_token") or "").strip()
         or str(data.get("token") or "").strip()
@@ -244,7 +341,7 @@ def classify_google_oauth_json(data: Any) -> str:
     )
     if (
         str(data.get("type") or "").strip().lower() == "authorized_user"
-        or (has_client and has_token_field)
+        or has_token_field
     ):
         return "token"
     return "unknown"
@@ -274,8 +371,16 @@ def import_google_oauth_json(
 
     if kind == "token":
         dest = token_path(cfg)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(parsed, indent=2), encoding="utf-8")
+        fallback = _client_info_from_file(credentials_path(cfg))
+        normalized = _normalize_token_dict(parsed, client_fallback=fallback)
+        if not str(normalized.get("refresh_token") or "").strip() and dest.is_file():
+            try:
+                prev = json.loads(dest.read_text(encoding="utf-8"))
+                if isinstance(prev, dict) and str(prev.get("refresh_token") or "").strip():
+                    normalized["refresh_token"] = prev["refresh_token"]
+            except Exception:  # noqa: BLE001
+                pass
+        _atomic_write_text(dest, json.dumps(normalized, indent=2))
         status = google_auth_status(cfg)
         if not status.get("authorized"):
             return {
@@ -302,8 +407,7 @@ def import_google_oauth_json(
 
     if kind == "client":
         dest = expand_path(DEFAULT_CLIENT_REL)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(parsed, indent=2), encoding="utf-8")
+        _atomic_write_text(dest, json.dumps(parsed, indent=2))
         updated_cfg = save_config(
             {"google_workspace": {"credentials_path": DEFAULT_CLIENT_REL}},
             existing=cfg,
@@ -346,7 +450,7 @@ def clear_google_credentials(cfg: dict[str, Any] | None = None) -> dict[str, Any
         except OSError as exc:
             logger.warning("Could not remove client file %s: %s", private_client, exc)
     updated_cfg = save_config(
-        {"google_workspace": {"credentials_path": None}},
+        {"google_workspace": {"credentials_path": None, "_clear_credentials": True}},
         existing=cfg,
     )
     status = google_auth_status(updated_cfg)
@@ -357,16 +461,43 @@ def clear_google_credentials(cfg: dict[str, Any] | None = None) -> dict[str, Any
     }
 
 
-def google_auth_status(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Report whether Google OAuth is configured, authorized, and which scopes landed."""
+def google_auth_status(
+    cfg: dict[str, Any] | None = None,
+    *,
+    verify_online: bool = False,
+) -> dict[str, Any]:
+    """Report whether Google OAuth is configured, authorized, and which scopes landed.
+
+    By default this inspects private storage locally (fast, non-blocking, safe on
+    cold/background mobile startup); live token refresh runs when a Workspace tool
+    executes or when ``verify_online=True`` is requested explicitly.
+    """
     cfg = cfg or load_config()
     creds_path = credentials_path(cfg)
     path = token_path(cfg)
     stored = _load_stored_credentials(path)
-    creds, refresh_revoked = _get_google_credentials_detail(cfg)
+    if not stored and path == expand_path(DEFAULT_TOKEN_REL):
+        for legacy in _legacy_token_paths():
+            if legacy == path:
+                continue
+            cand = _load_stored_credentials(legacy)
+            if cand and (getattr(cand, "valid", False) or getattr(cand, "refresh_token", None)):
+                _save_credentials(cand, path)
+                stored = cand
+                break
     has_refresh = bool(stored and getattr(stored, "refresh_token", None))
-    authorized = creds is not None or (has_refresh and not refresh_revoked)
-    active = creds or stored
+    if verify_online:
+        creds, refresh_revoked = _get_google_credentials_detail(cfg)
+        authorized = creds is not None or (has_refresh and not refresh_revoked)
+        active = creds or stored
+    else:
+        has_live_access = bool(
+            stored
+            and getattr(stored, "token", None)
+            and (getattr(stored, "valid", False) or not getattr(stored, "expired", False))
+        )
+        authorized = bool(stored and (has_refresh or has_live_access))
+        active = stored
     granted = granted_scopes(active)
     has_client = creds_path is not None and creds_path.is_file()
     has_token = stored is not None or path.is_file()
