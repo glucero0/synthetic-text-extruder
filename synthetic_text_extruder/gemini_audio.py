@@ -250,7 +250,7 @@ def generate_audio_with_gemini(
         raise RuntimeError("Enter a prompt to generate music.")
 
     model_name = normalize_model(gemini_cfg.get("audio_model"))
-    if (classify_model_modality(model_name) or "text") != "audio":
+    if not model_name:
         model_name = ensure_gemini_model_for_modality(gemini_cfg, "audio")
     candidates = lyria_model_candidates(model_name)
 

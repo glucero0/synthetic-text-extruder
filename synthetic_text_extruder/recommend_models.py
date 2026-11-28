@@ -60,7 +60,41 @@ def _extract_version(model_id: str) -> tuple[int, int]:
     return best
 
 
-def _score_live_model(item: dict[str, str], modality: str, criteria: str) -> tuple:
+_NON_STUDIO_RECOMMEND_TOKENS: tuple[str, ...] = (
+    "embedding",
+    "embed-content",
+    "tts",
+    "native-audio",
+    "aqa",
+    "robotics",
+    "computer-use",
+    "-live-",
+    "-live",
+    "realtime",
+    "decision",
+)
+
+
+def _eligible_for_auto_recommend(item: dict[str, Any], modality: str) -> bool:
+    mid = str(item.get("repo_id") or "").strip().lower()
+    if not mid:
+        return False
+    for tok in _NON_STUDIO_RECOMMEND_TOKENS:
+        if tok in mid:
+            return False
+    actions = [str(a).lower() for a in (item.get("supported_actions") or [])]
+    if actions and modality == "text":
+        joined = "".join(actions).replace("_", "")
+        if "generatecontent" not in joined and "predict" not in joined:
+            return False
+    if modality == "text" and not (
+        "gemini" in mid or "gemma" in mid
+    ):
+        return False
+    return True
+
+
+def _score_live_model(item: dict[str, Any], modality: str, criteria: str) -> tuple:
     """Return a comparable tuple (higher is better) for dynamic live model selection."""
     mid = str(item.get("repo_id") or "").strip().lower()
     ver = _extract_version(mid)
@@ -72,7 +106,12 @@ def _score_live_model(item: dict[str, str], modality: str, criteria: str) -> tup
     is_ultra = "ultra" in mid
     is_exp = "-exp" in mid or mid.endswith("exp")
     is_latest_alias = mid.endswith("-latest")
+    is_genie = "genie" in mid
+    is_veo = "veo" in mid
+    is_omni = "omni" in mid
     stability = 0 if is_exp else (1 if is_latest_alias else 2)
+    # Prefer standalone Veo when available, then Gemini Omni clip video, then Genie interactive stream.
+    video_family = 2 if is_veo else (1 if is_omni else (0 if is_genie else 1))
 
     if criteria == "economical":
         if modality == "text":
@@ -81,6 +120,7 @@ def _score_live_model(item: dict[str, str], modality: str, criteria: str) -> tup
             tier = 3 if (is_fast or is_lite or "flash-image" in mid) else (2 if not is_ultra and not is_pro else 1)
         elif modality == "video":
             tier = 3 if is_fast else (2 if not is_ultra and not is_pro else 1)
+            return (video_family, tier, ver, stability, mid)
         else:  # audio
             tier = 3 if (is_clip or is_lite or is_fast) else 2
         return (tier, ver, stability, mid)
@@ -92,6 +132,7 @@ def _score_live_model(item: dict[str, str], modality: str, criteria: str) -> tup
             tier = 4 if is_ultra else (3 if (is_pro or "imagen" in mid) else (2 if "flash-image" in mid else 1))
         elif modality == "video":
             tier = 4 if is_ultra else (3 if not is_fast else 2)
+            return (video_family, ver, tier, stability, mid)
         else:  # audio
             tier = 3 if not is_clip else 1
         return (ver if modality in {"image", "video"} else (tier,), tier, ver, stability, mid)
@@ -103,22 +144,32 @@ def _score_live_model(item: dict[str, str], modality: str, criteria: str) -> tup
         tier = 4 if ("flash-image" in mid and not is_ultra) else (3 if not is_ultra else 2)
     elif modality == "video":
         tier = 4 if (not is_fast and not is_ultra) else (3 if is_fast else 2)
+        return (video_family, tier, ver, stability, mid)
     else:  # audio
         tier = 3 if not is_clip else 2
     return (tier, ver, stability, mid)
 
 
-def _by_modality(models: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
-    out: dict[str, list[dict[str, str]]] = {
+def _by_modality(models: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {
         "text": [],
         "image": [],
         "video": [],
         "audio": [],
     }
     for item in models:
-        mod = str(item.get("modality") or "text").lower()
-        if mod in out:
-            out[mod].append(item)
+        raw_mods = item.get("modalities")
+        if isinstance(raw_mods, list) and raw_mods:
+            mods = [str(m).lower() for m in raw_mods]
+        else:
+            mid = str(item.get("repo_id") or "").lower()
+            primary = str(item.get("modality") or "text").lower()
+            mods = [primary]
+            if ("gemini-omni" in mid or "-omni-" in mid) and "video" not in mods:
+                mods.append("video")
+        for mod in mods:
+            if mod in out and _eligible_for_auto_recommend(item, mod):
+                out[mod].append(item)
     return out
 
 

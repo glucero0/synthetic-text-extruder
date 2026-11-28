@@ -266,6 +266,16 @@ html[data-platform="android"][data-posture="compact"] .archive-table td.arch-col
 }
 
 /* Compact Image Editor: preview on top, sliders below */
+html[data-platform="android"] .image-edit-crop-box .crop-handle {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+}
+
+html[data-platform="android"] #video-edit-stage {
+  touch-action: none;
+}
+
 html[data-platform="android"][data-posture="compact"] .image-edit-layout {
   display: flex;
   flex-direction: column;

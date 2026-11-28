@@ -1041,6 +1041,9 @@ html[data-reading-surface="dark"] .studio-report-figure img {
   vertical-align: top;
   line-height: 0;
   overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #image-edit-canvas {
@@ -1050,78 +1053,77 @@ html[data-reading-surface="dark"] .studio-report-figure img {
   height: auto;
   margin: 0;
   vertical-align: top;
+  touch-action: none;
 }
 
 .image-edit-crop-box {
   position: absolute;
   left: 0;
   top: 0;
-  border: 1px dashed #fff200;
-  outline: 1px solid rgba(0, 0, 0, 0.65);
+  border: 2px dashed #fff200;
+  outline: 1px solid rgba(0, 0, 0, 0.75);
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
   cursor: move;
   z-index: 2;
   box-sizing: border-box;
+  touch-action: none;
 }
 
 .image-edit-crop-box .crop-handle {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 16px;
+  height: 16px;
   background: #fff200;
-  border: 1px solid #000;
+  border: 2px solid #000;
   box-sizing: border-box;
   z-index: 3;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .image-edit-crop-box .crop-handle-nw {
   left: 0;
   top: 0;
-  transform: translate(-35%, -35%);
   cursor: nwse-resize;
 }
 .image-edit-crop-box .crop-handle-n {
   left: 50%;
   top: 0;
-  transform: translate(-50%, -35%);
+  transform: translateX(-50%);
   cursor: ns-resize;
 }
 .image-edit-crop-box .crop-handle-ne {
   right: 0;
   top: 0;
-  transform: translate(35%, -35%);
   cursor: nesw-resize;
 }
 .image-edit-crop-box .crop-handle-e {
   right: 0;
   top: 50%;
-  transform: translate(35%, -50%);
+  transform: translateY(-50%);
   cursor: ew-resize;
 }
 .image-edit-crop-box .crop-handle-se {
   right: 0;
   bottom: 0;
-  transform: translate(35%, 35%);
   cursor: nwse-resize;
 }
 .image-edit-crop-box .crop-handle-s {
   left: 50%;
   bottom: 0;
-  transform: translate(-50%, 35%);
+  transform: translateX(-50%);
   cursor: ns-resize;
 }
 .image-edit-crop-box .crop-handle-sw {
   left: 0;
   bottom: 0;
-  transform: translate(-35%, 35%);
   cursor: nesw-resize;
 }
 .image-edit-crop-box .crop-handle-w {
   left: 0;
   top: 50%;
-  transform: translate(-35%, -50%);
+  transform: translateY(-50%);
   cursor: ew-resize;
 }
 

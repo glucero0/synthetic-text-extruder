@@ -49,7 +49,6 @@ GEMINI_RETIRED_MODEL_ALIASES: dict[str, str] = {
     "gemini-2.0-flash-lite-001": RETIRED_SENTINEL,
     "gemini-2.0-flash-lite-preview": RETIRED_SENTINEL,
     "gemini-2.0-flash-lite-preview-02-05": RETIRED_SENTINEL,
-    "gemini-2.5-flash-lite": RETIRED_SENTINEL,
     "gemini-2.5-flash-lite-preview": RETIRED_SENTINEL,
     "gemini-2.5-flash-lite-preview-06-17": RETIRED_SENTINEL,
     "gemini-2.5-flash-lite-preview-09-2025": RETIRED_SENTINEL,
@@ -340,12 +339,51 @@ def _is_text_generation_gemini_model(
     )
 
 
+def _catalog_model_modalities(
+    model_id: str,
+    *,
+    display_name: str | None = None,
+    description: str | None = None,
+    supported_actions: list[str] | None = None,
+) -> tuple[str, list[str]]:
+    """Classify any catalog model into a primary modality + full modalities list (never drops)."""
+    mid = _gemini_model_id(model_id).lower().rstrip("/")
+    meta = f"{display_name or ''} {description or ''}".lower()
+    actions_joined = " ".join(str(a).lower() for a in (supported_actions or []))
+
+    # Gemini Omni models handle both text and video clip generation/editing.
+    if "gemini-omni" in mid or "-omni-" in mid or mid.endswith("-omni"):
+        return "text", ["text", "video"]
+
+    classified = classify_model_modality(
+        mid, display_name=display_name, description=description
+    )
+    if classified in {"image", "video", "audio"}:
+        return classified, [classified]
+
+    if "genie" in mid or "video generation" in meta or "generates videos" in meta:
+        return "video", ["video"]
+    if (
+        "lyria" in mid
+        or "bidigeneratemusic" in actions_joined
+        or "tts" in mid
+        or "native-audio" in mid
+        or "text-to-speech" in meta
+        or "speech synthesis" in meta
+    ):
+        return "audio", ["audio"]
+    if "imagen" in mid or "nano-banana" in mid or mid.endswith("-image"):
+        return "image", ["image"]
+
+    return "text", ["text"]
+
+
 def list_available_gemini_models(
     api_key: str,
     *,
     retired_aliases: dict[str, str] | None = None,
-) -> list[dict[str, str]]:
-    """Query Google for text/image/video/audio models available to this API key."""
+) -> list[dict[str, Any]]:
+    """Query Google for all models available to this API key."""
     key = (api_key or "").strip()
     if not key:
         raise RuntimeError("Gemini API key required to list available models.")
@@ -358,28 +396,31 @@ def list_available_gemini_models(
         ) from exc
 
     aliases = retired_aliases if retired_aliases is not None else GEMINI_RETIRED_MODEL_ALIASES
+    retired_lower = {k.lower() for k in aliases}
     client = genai.Client(api_key=key)
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     seen: set[str] = set()
 
-    for model in client.models.list():
+    try:
+        raw_iter = client.models.list(config={"page_size": 1000})
+    except TypeError:
+        raw_iter = client.models.list()
+
+    for model in raw_iter:
         model_id = _gemini_model_id(getattr(model, "name", None))
         if not model_id or model_id in seen:
+            continue
+        if model_id.lower().rstrip("/") in retired_lower:
             continue
         display = getattr(model, "display_name", None)
         description = getattr(model, "description", None)
         actions = list(getattr(model, "supported_actions", None) or [])
-        if not _is_studio_gemini_model(
+        modality, modalities = _catalog_model_modalities(
             model_id,
             display_name=display,
             description=description,
             supported_actions=actions,
-            retired_aliases=aliases,
-        ):
-            continue
-        modality = classify_model_modality(
-            model_id, display_name=display, description=description
-        ) or "text"
+        )
         seen.add(model_id)
         out.append(
             {
@@ -387,25 +428,29 @@ def list_available_gemini_models(
                 "label": _gemini_model_label(model_id, display),
                 "notes": _gemini_model_notes(model_id, description),
                 "modality": modality,
+                "modalities": modalities,
+                "supported_actions": actions,
             }
         )
 
-    def sort_key(item: dict[str, str]) -> tuple:
-        mid = item["repo_id"].lower()
-        modality = item.get("modality") or "text"
+    def sort_key(item: dict[str, Any]) -> tuple:
+        mid = str(item["repo_id"]).lower()
+        modality = str(item.get("modality") or "text")
         mod_tier = {"text": 0, "image": 1, "video": 2, "audio": 3}.get(modality, 9)
         tier = 50
-        if "2.5-flash" in mid and "lite" not in mid and "image" not in mid:
+        if "2.5-flash" in mid and "lite" not in mid and "image" not in mid and "tts" not in mid and "audio" not in mid:
             tier = 0
-        elif "2.5-pro" in mid and "image" not in mid:
+        elif "2.5-pro" in mid and "image" not in mid and "tts" not in mid:
             tier = 1
-        elif "flash-latest" in mid or mid.endswith("flash"):
+        elif "omni" in mid and "preview" not in mid:
             tier = 2
-        elif "pro" in mid:
+        elif "flash-latest" in mid or mid.endswith("flash"):
             tier = 3
-        elif "imagen" in mid or "flash-image" in mid or "image" in mid:
+        elif "pro" in mid and "tts" not in mid:
+            tier = 4
+        elif "imagen" in mid or "flash-image" in mid or "nano-banana" in mid or "image" in mid:
             tier = 10
-        elif "veo" in mid:
+        elif "veo" in mid or "genie" in mid:
             tier = 20
         elif "lyria" in mid:
             tier = 30
@@ -416,7 +461,7 @@ def list_available_gemini_models(
     out.sort(key=sort_key)
     if not out:
         raise RuntimeError(
-            "No Gemini studio models were returned for this API key."
+            "No Gemini models were returned for this API key."
         )
     return out
 
@@ -466,7 +511,7 @@ def ensure_gemini_model_for_modality(
     cfg = dict(gemini_cfg or {})
     mod = (modality or "text").lower().strip()
     chosen = resolve_gemini_model_for_modality(cfg, mod)
-    if chosen and (mod == "text" or (classify_model_modality(chosen) or "text") == mod):
+    if chosen:
         return chosen
     if resolve_api_key(cfg):
         try:

@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Synthetic Text Extruder</title>
-  <link rel="stylesheet" href="styles.css?v=modern29" />
+  <link rel="stylesheet" href="styles.css?v=modern30" />
   <link rel="stylesheet" href="modern.css?v=modern18" />
-  <link rel="stylesheet" href="mobile.css?v=android8" />
+  <link rel="stylesheet" href="mobile.css?v=android9" />
 </head>
 <body>
   <div id="desktop">
@@ -585,9 +585,9 @@
                 </div>
               </div>
               <p class="hint" id="image-edit-hint">
-                Load an image to begin, or open Edit from the Viewer. At 0° rotation, drag on the
-                image to set a crop. Drag the yellow box to move it, or use the corner/edge handles
-                to resize. Clear Crop to reset. Apply saves.
+                Tap Crop (or drag directly on the image) to place a crop box, drag inside it to
+                move, or drag any corner/edge handle to resize. Tap Apply Crop to crop immediately,
+                or Clear Crop to cancel. Apply saves to Archives.
               </p>
             </div>
             <div class="image-edit-controls">
@@ -601,7 +601,11 @@
                 <div class="form-actions">
                   <button type="button" id="btn-edit-rot-ccw">⟲ 90°</button>
                   <button type="button" id="btn-edit-rot-cw">90° ⟳</button>
-                  <button type="button" id="btn-edit-crop-clear">Clear Crop</button>
+                </div>
+                <div class="form-actions">
+                  <button type="button" id="btn-edit-crop-start">Crop</button>
+                  <button type="button" id="btn-edit-crop-apply" disabled>Apply Crop</button>
+                  <button type="button" id="btn-edit-crop-clear" disabled>Clear Crop</button>
                 </div>
               </fieldset>
 
@@ -1136,6 +1140,6 @@
   <script src="catalog.js"></script>
   <script src="image_edit.js"></script>
   <script src="android-bridge.js?v=android6"></script>
-  <script src="app.js?v=modern35"></script>
+  <script src="app.js?v=modern37"></script>
 </body>
 </html>

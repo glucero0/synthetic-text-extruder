@@ -185,6 +185,9 @@ def test_settings_html_exposes_library_exports_and_archive_menu():
     assert 'id="btn-studio-help"' in html
     assert 'id="win-help"' in html
     assert 'id="btn-help-back"' in html
+    assert 'id="btn-edit-crop-start"' in html
+    assert 'id="btn-edit-crop-apply"' in html
+    assert 'id="btn-edit-crop-clear"' in html
     assert 'id="studio-mission-line"' not in html
     assert 'id="studio-load-hint"' not in html
     assert 'id="studio-enable-tools-hint"' not in html

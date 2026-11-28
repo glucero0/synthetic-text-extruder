@@ -80,3 +80,41 @@ def test_recommend_gemini_dynamic_tiers_from_live_catalog(monkeypatch):
     assert qual["picks"]["image"] == "imagen-4.0-generate-001"
     assert qual["picks"]["video"] == "veo-3.1-generate-preview"
     assert qual["picks"]["audio"] == "lyria-3.5"
+
+
+def test_recommend_prefers_gemini_omni_for_video_when_veo_retired(monkeypatch):
+    catalog = [
+        {
+            "repo_id": "gemini-3.8-flash",
+            "label": "Gemini 3.8 Flash",
+            "modality": "text",
+            "modalities": ["text"],
+        },
+        {
+            "repo_id": "gemini-omni-1.2-flash",
+            "label": "Gemini Omni 1.2 Flash",
+            "modality": "text",
+            "modalities": ["text", "video"],
+        },
+        {
+            "repo_id": "genie-4",
+            "label": "Genie 4",
+            "modality": "video",
+            "modalities": ["video"],
+        },
+        {
+            "repo_id": "gemini-embedding-2",
+            "label": "Gemini Embedding 2",
+            "modality": "text",
+            "modalities": ["text"],
+        },
+    ]
+    monkeypatch.setattr(
+        "synthetic_text_extruder.gemini_provider.list_available_gemini_models",
+        lambda _key, retired_aliases=None: list(catalog),
+    )
+    cfg = {"backend": {"provider": "gemini"}, "gemini": {"api_key": "live-key"}}
+    bal = recommend_models_for_config(cfg, "balanced")
+    assert bal["ok"] is True
+    assert bal["picks"]["video"] == "gemini-omni-1.2-flash"
+    assert len(bal["models"]) == 4

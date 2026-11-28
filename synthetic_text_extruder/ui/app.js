@@ -6234,20 +6234,27 @@
     return opt;
   }
 
-  /** Fill a Gemini modality picker strictly from live catalog models (never static defaults). */
+  /** Fill a Gemini modality picker with all live catalog models (suggested for this slot first). */
   function fillGeminiModalitySelect(sel, selected, liveModels, modality) {
     if (!sel) return;
     const want = (modality || "text").toLowerCase();
+    const wantTitle = want.charAt(0).toUpperCase() + want.slice(1);
     const retired = new Set(
       (state.retiredGeminiModels || []).map((id) => String(id || "").toLowerCase())
     );
-    const hasLiveCatalog = Array.isArray(liveModels) && liveModels.length > 0;
-    const filtered = (liveModels || []).filter(
-      (m) =>
-        m &&
-        (m.modality || "text").toLowerCase() === want &&
-        !retired.has(String(m.repo_id || "").toLowerCase())
+    const available = (liveModels || []).filter(
+      (m) => m && !retired.has(String(m.repo_id || "").toLowerCase())
     );
+    const hasLiveCatalog = available.length > 0;
+    const matchesWant = (m) => {
+      if (Array.isArray(m.modalities) && m.modalities.length) {
+        return m.modalities.some((mod) => String(mod || "").toLowerCase() === want);
+      }
+      return (m.modality || "text").toLowerCase() === want;
+    };
+    const primary = available.filter(matchesWant);
+    const others = available.filter((m) => !matchesWant(m));
+
     sel.innerHTML = "";
     let pick = String(selected || "").trim();
     if (pick && retired.has(pick.toLowerCase())) {
@@ -6259,13 +6266,25 @@
       placeholder.value = "";
       placeholder.textContent = !providerApiKeyReady()
         ? "Save API key to load live models…"
-        : hasLiveCatalog && !filtered.length
-          ? "No " + want + " models available for this API key"
+        : hasLiveCatalog && !available.length
+          ? "No models available for this API key"
           : "Select a " + want + " model…";
       sel.appendChild(placeholder);
     }
 
-    filtered.forEach((m) => appendModelOption(sel, m, want));
+    if (primary.length && others.length) {
+      const primaryGroup = document.createElement("optgroup");
+      primaryGroup.label = "Suggested for " + wantTitle;
+      primary.forEach((m) => appendModelOption(primaryGroup, m, want));
+      sel.appendChild(primaryGroup);
+
+      const otherGroup = document.createElement("optgroup");
+      otherGroup.label = "All Other Models";
+      others.forEach((m) => appendModelOption(otherGroup, m, m.modality || "text"));
+      sel.appendChild(otherGroup);
+    } else {
+      available.forEach((m) => appendModelOption(sel, m, m.modality || want));
+    }
 
     if (pick && ![...sel.options].some((o) => o.value === pick)) {
       appendModelOption(
@@ -8194,13 +8213,23 @@
     const hint = $("#image-edit-hint");
     if (hint) {
       hint.textContent = imageEdit.standalone
-        ? "Load an image to begin. At 0° rotation, drag to set a crop, then drag the box or handles to adjust. Save writes Archives; Save As… exports a file. Save and Send to Creator hands the current image to Creation Studio without the original filename."
-        : "At 0° rotation, drag on the image to set a crop. Drag the yellow box to move, or use the handles to resize. Clear Crop to reset. Apply saves to Archives; Save As… exports a file. Save and Send to Creator hands the current image to Creation Studio without the original filename.";
+        ? "Load an image to begin. Tap Crop (or drag on the image) to place a crop box, drag the box or handles to adjust, then tap Apply Crop. Save writes Archives; Save As… exports a file."
+        : "Tap Crop (or drag on the image) to place a crop box, drag the box or handles to adjust, then tap Apply Crop (or Clear Crop to cancel). Apply saves to Archives; Save As… exports a file.";
     }
+    syncImageEditCropButtons();
+  }
+
+  function syncImageEditCropButtons() {
+    const hasImg = !!imageEdit.sourceImg;
+    const hasCrop = !!(hasImg && imageEdit.crop);
+    if ($("#btn-edit-crop-start")) $("#btn-edit-crop-start").disabled = !hasImg;
+    if ($("#btn-edit-crop-apply")) $("#btn-edit-crop-apply").disabled = !hasCrop;
+    if ($("#btn-edit-crop-clear")) $("#btn-edit-crop-clear").disabled = !hasCrop;
   }
 
   function prepareEmptyImageEditor() {
     imageEdit.sourceImg = null;
+    imageEdit.originalImg = null;
     imageEdit.creationId = null;
     imageEdit.standalone = true;
     imageEdit.crop = null;
@@ -8413,6 +8442,7 @@
   function updateCropBoxOverlay() {
     const box = $("#image-edit-crop-box");
     const canvas = $("#image-edit-canvas");
+    syncImageEditCropButtons();
     if (!box || !canvas || !imageEdit.sourceImg) return;
     const crop = imageEdit.crop;
     if (!crop || imageEdit.rotation) {
@@ -8429,6 +8459,84 @@
     box.style.top = (crop.y / sh) * 100 + "%";
     box.style.width = (crop.w / sw) * 100 + "%";
     box.style.height = (crop.h / sh) * 100 + "%";
+  }
+
+  async function bakeCanvasToSourceImage(renderedCanvas) {
+    const dataUrl = renderedCanvas.toDataURL("image/png");
+    const nextImg = new Image();
+    await new Promise((resolve, reject) => {
+      nextImg.onload = resolve;
+      nextImg.onerror = reject;
+      nextImg.src = dataUrl;
+    });
+    return nextImg;
+  }
+
+  async function startImageEditCrop() {
+    if (!imageEdit.sourceImg) {
+      showToast("Load an image first.");
+      return;
+    }
+    if (imageEdit.rotation && window.R98ImageEdit) {
+      const rotated = window.R98ImageEdit.renderEditedCanvas(
+        imageEdit.sourceImg,
+        window.R98ImageEdit.DEFAULT_FILTERS,
+        null,
+        imageEdit.rotation
+      );
+      imageEdit.sourceImg = await bakeCanvasToSourceImage(rotated);
+      imageEdit.rotation = 0;
+      if ($("#edit-rotation")) $("#edit-rotation").value = 0;
+      syncImageEditValueLabels();
+      markImageEditDirty();
+    }
+    const img = imageEdit.sourceImg;
+    const sw = img.naturalWidth || img.width || 1;
+    const sh = img.naturalHeight || img.height || 1;
+    if (!imageEdit.crop) {
+      imageEdit.crop = clampImageEditCrop(
+        {
+          x: Math.round(sw * 0.1),
+          y: Math.round(sh * 0.1),
+          w: Math.max(1, Math.round(sw * 0.8)),
+          h: Math.max(1, Math.round(sh * 0.8)),
+        },
+        sw,
+        sh
+      );
+      markImageEditDirty();
+    }
+    scheduleImageEditPreview();
+  }
+
+  async function applyActiveImageEditCrop() {
+    if (!imageEdit.sourceImg || !imageEdit.crop) return;
+    const img = imageEdit.sourceImg;
+    const sw = img.naturalWidth || img.width || 1;
+    const sh = img.naturalHeight || img.height || 1;
+    const crop = clampImageEditCrop(imageEdit.crop, sw, sh);
+    if (!crop) return;
+    const off = document.createElement("canvas");
+    off.width = Math.max(1, Math.round(crop.w));
+    off.height = Math.max(1, Math.round(crop.h));
+    const ctx = off.getContext("2d");
+    ctx.drawImage(
+      img,
+      Math.round(crop.x),
+      Math.round(crop.y),
+      Math.round(crop.w),
+      Math.round(crop.h),
+      0,
+      0,
+      off.width,
+      off.height
+    );
+    imageEdit.sourceImg = await bakeCanvasToSourceImage(off);
+    imageEdit.crop = null;
+    imageEdit.cropDrag = null;
+    markImageEditDirty();
+    scheduleImageEditPreview();
+    showToast("Crop applied.");
   }
 
   function resizeImageEditCropFromHandle(startCrop, handle, x1, y1, sw, sh) {
@@ -8494,6 +8602,7 @@
     }
 
     imageEdit.sourceImg = img;
+    imageEdit.originalImg = img;
     imageEdit.creationId = creation.id;
     imageEdit.standalone = typeof opts.standalone === "boolean" ? opts.standalone : true;
     imageEdit.crop = null;
@@ -8513,12 +8622,16 @@
 
   function resetImageEditor() {
     if (!window.R98ImageEdit) return;
+    if (imageEdit.originalImg) {
+      imageEdit.sourceImg = imageEdit.originalImg;
+    }
     imageEdit.filters = Object.assign({}, window.R98ImageEdit.DEFAULT_FILTERS);
     imageEdit.crop = null;
     imageEdit.rotation = 0;
     imageEdit.dirty = false;
     if ($("#edit-rotation")) $("#edit-rotation").value = 0;
     writeImageEditFiltersToUi(imageEdit.filters);
+    syncImageEditCropButtons();
     scheduleImageEditPreview();
   }
 
@@ -8595,6 +8708,7 @@
       img.src = payload.dataUrl;
     });
     imageEdit.sourceImg = img;
+    imageEdit.originalImg = img;
     imageEdit.creationId = creation.id;
     imageEdit.crop = null;
     imageEdit.cropDrag = null;
@@ -8667,6 +8781,20 @@
         ? await mediaSaveBaseName(creation)
         : exportBaseName({ title: "image" });
       const base = stem + ext;
+      const a = api();
+      const isAndroid =
+        document.documentElement.getAttribute("data-platform") === "android" ||
+        Boolean(window.__STE_ANDROID_TOKEN__);
+      if (isAndroid && a && typeof a.save_binary_file_dialog === "function") {
+        const res = await a.save_binary_file_dialog(base, encoded.dataUrl);
+        if (res && res.cancelled) return;
+        if (!res || !res.ok) {
+          showToast((res && res.error) || "Save As failed");
+          return;
+        }
+        showToast(res.shared ? "Ready to save or share " + base : "Saved to " + (res.path || base));
+        return;
+      }
       const httpRes = await fetch("/api/save-media-file", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -8926,10 +9054,21 @@
         scheduleImageEditPreview();
       });
     }
+    if ($("#btn-edit-crop-start")) {
+      $("#btn-edit-crop-start").addEventListener("click", () => {
+        void startImageEditCrop();
+      });
+    }
+    if ($("#btn-edit-crop-apply")) {
+      $("#btn-edit-crop-apply").addEventListener("click", () => {
+        void applyActiveImageEditCrop();
+      });
+    }
     if ($("#btn-edit-crop-clear")) {
       $("#btn-edit-crop-clear").addEventListener("click", () => {
         if (imageEdit.crop) markImageEditDirty();
         imageEdit.crop = null;
+        syncImageEditCropButtons();
         scheduleImageEditPreview();
       });
     }
