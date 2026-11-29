@@ -2908,18 +2908,50 @@ class Api:
         """Return filename, mimeType, and base64 bytes for Android Share / Save."""
         import base64
 
-        from .media_store import mime_for_path, read_media_bytes
+        from .media_store import (
+            extension_for_mime,
+            mime_for_path,
+            read_media_bytes,
+            resolve_media_path,
+        )
 
         item = dict(creation or {})
         rel = item.get("mediaPath") or item.get("media_path") or ""
         if not rel:
             return {"ok": False, "error": "This item has no media file to export."}
+        resolved = resolve_media_path(str(rel), config=self.config)
         data = read_media_bytes(str(rel), config=self.config)
         if not data:
             return {"ok": False, "error": "Media file could not be read."}
-        mime = str(item.get("mimeType") or item.get("mime_type") or mime_for_path(Path(str(rel))) or "application/octet-stream")
-        suggested = self.suggest_media_filename(item, fallback_ext=Path(str(rel)).suffix or ".bin")
-        filename = suggested.get("filename") or Path(str(rel)).name
+        fallback_path = resolved or Path(str(rel))
+        mime = str(
+            item.get("mimeType")
+            or item.get("mime_type")
+            or mime_for_path(fallback_path)
+            or "application/octet-stream"
+        )
+        modality = str(item.get("modality") or "").strip().lower()
+        if modality == "video" or mime.lower().startswith("video/"):
+            ext = ".mp4"
+            if mime == "application/octet-stream":
+                mime = "video/mp4"
+        elif modality == "audio" or mime.lower().startswith("audio/"):
+            ext = ".mp3"
+            if mime == "application/octet-stream":
+                mime = "audio/mpeg"
+        elif modality == "pdf" or mime.lower() == "application/pdf":
+            ext = ".pdf"
+            mime = "application/pdf"
+        else:
+            ext = extension_for_mime(mime, fallback=fallback_path.suffix or ".bin")
+        if ext and not ext.startswith("."):
+            ext = f".{ext}"
+        suggested = self.suggest_media_filename(item)
+        stem = str(suggested.get("filename") or "").strip() if suggested.get("ok") else ""
+        if ext and stem.lower().endswith(ext.lower()):
+            stem = stem[: -len(ext)]
+        base = stem or fallback_path.stem or "creation"
+        filename = f"{base}{ext}"
         return {
             "ok": True,
             "filename": filename,

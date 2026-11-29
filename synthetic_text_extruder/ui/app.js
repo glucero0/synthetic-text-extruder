@@ -2325,7 +2325,7 @@
 
   const MAX_STUDIO_SOURCES = 12;
   const DEFAULT_SOURCES_REPORT_PROMPT =
-    "Write a single report from the attached sources. Combine transcripts, image descriptions, and document text. Cite each source by title.";
+    "Write a single report from the attached sources. Combine video and image descriptions, transcripts, and document text. Cite each source by title.";
 
   function studioSourceKindLabel(modality) {
     if (modality === "image") return "Image";
@@ -3476,6 +3476,16 @@
     closeAppMenus();
   }
 
+  function syncAppNav(id) {
+    const nav = $("#app-nav");
+    if (!nav) return;
+    nav.querySelectorAll(".app-nav-btn[data-nav-id]").forEach((btn) => {
+      const active = btn.getAttribute("data-nav-id") === id;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-current", active ? "page" : "false");
+    });
+  }
+
   function pauseViewerMedia() {
     const root = $("#win-viewer");
     if (!root) return;
@@ -3583,8 +3593,7 @@
       w.hidden = !match;
       w.classList.toggle("focused", match);
     });
-    const sel = $("#screen-select");
-    if (sel && sel.value !== id) sel.value = id;
+    syncAppNav(id);
     window.dispatchEvent(
       new CustomEvent("ste:screen-changed", { detail: { id: id } })
     );
@@ -6439,9 +6448,6 @@
     }
     if ($("#btn-edit-image")) $("#btn-edit-image").hidden = !showEditImage;
     if ($("#btn-edit-video")) $("#btn-edit-video").hidden = !showEditVideo;
-    if ($("#btn-viewer-send-creator")) {
-      $("#btn-viewer-send-creator").hidden = !(showEditImage || showEditVideo);
-    }
     if ($("#btn-voice")) $("#btn-voice").hidden = !showVoice;
     if ($("#btn-use-basis")) $("#btn-use-basis").hidden = !showBasis;
     if ($("#btn-export-json")) {
@@ -7960,7 +7966,36 @@
         /\b(create|generate|make|render|draw|paint|illustrate)\b[\s\S]{0,40}\b(image|picture|photo|illustration|drawing)\b/.test(
           lower
         ) || /\b(image|picture|photo)\s+of\b/.test(lower);
+      const hasExplicitMediaGen =
+        /\b(create|generate|make|render|produce|shoot|film|draw|paint|illustrate|compose|score)\b[\s\S]{0,48}\b(video|clip|animation|footage|movie|cinematic|image|picture|photo|illustration|drawing|music|song|soundtrack|jingle|melody|tune|instrumental|chiptune)\b/.test(
+          lower
+        ) ||
+        /\b(turn|convert|transform|morph|change)\b[\s\S]{0,48}\b(into|to)\b[\s\S]{0,24}\b(video|clip|animation|footage|movie|image|picture|song|music)\b/.test(
+          lower
+        ) ||
+        /\banimate\b/.test(lower) ||
+        /\blyria\b/.test(lower);
+      const wantsSourceAnalysis =
+        sourceIds.length > 0 &&
+        !wantsLayoutExtract &&
+        !wantsTextExtract &&
+        !hasExplicitMediaGen &&
+        !/\b(into|as|to)\b[\s\S]{0,16}\b(a\s+|an\s+)?(video|clip|animation|image|picture|song|music)\b/.test(
+          lower
+        ) &&
+        !/\b(html|css|javascript|typescript|recreate)\b/.test(lower) &&
+        (/\b(describe|describing|description\s+of|explain|walk\s+me\s+through|break\s+down|analyze|analyse)\b/.test(
+          lower
+        ) ||
+          /\btell\s+me\s+(about|what|who|where|when|why|how|whether|if)\b/.test(
+            lower
+          ) ||
+          /^\s*(what|who|where|when|why|how|which|is\s+there|are\s+there|do\s+you\s+see|can\s+you\s+(see|tell|describe|explain))\b/.test(
+            lower
+          ) ||
+          /\?\s*$/.test(lower));
       const wantsReport =
+        wantsSourceAnalysis ||
         /\b(create|write|make|draft|compose|build|prepare)\b[\s\S]{0,48}\b(a\s+|an\s+|the\s+)?report\b/.test(
           lower
         ) ||
@@ -10298,9 +10333,13 @@
   }
 
   function wireEvents() {
-    if ($("#screen-select")) {
-      $("#screen-select").addEventListener("change", () => {
-        showScreen($("#screen-select").value);
+    const appNav = $("#app-nav");
+    if (appNav) {
+      appNav.addEventListener("click", (e) => {
+        const btn = e.target.closest(".app-nav-btn[data-nav-id]");
+        if (!btn) return;
+        e.preventDefault();
+        showScreen(btn.getAttribute("data-nav-id"));
       });
     }
 
@@ -10538,11 +10577,6 @@
     if ($("#btn-use-basis")) {
       $("#btn-use-basis").addEventListener("click", () =>
         useCreationAsBasis(state.active)
-      );
-    }
-    if ($("#btn-viewer-send-creator")) {
-      $("#btn-viewer-send-creator").addEventListener("click", () =>
-        sendCreationToCreator(state.active)
       );
     }
     if ($("#btn-iedit-load")) {
@@ -11212,8 +11246,8 @@
       }
       if (state.platform.videoEditor === false) {
         document.documentElement.setAttribute("data-video-editor", "false");
-        const vidOpt = document.querySelector('#screen-select option[value="video-edit"]');
-        if (vidOpt) vidOpt.remove();
+        const vidBtn = document.querySelector('#app-nav .app-nav-btn[data-nav-id="video-edit"]');
+        if (vidBtn) vidBtn.hidden = true;
         if ($("#btn-edit-video")) $("#btn-edit-video").hidden = true;
       }
       state.bootstrapped = true;

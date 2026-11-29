@@ -329,6 +329,7 @@ def _gemini_multimodal(
     progress: ProgressCallback | None,
     cancel_check: Callable[[], bool],
     cancel_event: Any = None,
+    file_path: str | Path | None = None,
 ) -> tuple[str, str]:
     from .cancellation import raise_if_cancelled, run_cancellable
     from .gemini_provider import normalize_gemini_model, resolve_api_key
@@ -360,7 +361,12 @@ def _gemini_multimodal(
     uploaded = None
     try:
         media_part, uploaded = _gemini_media_part(
-            client, types, data=data, mime_type=mime_type, cancel_check=cancel_check
+            client,
+            types,
+            data=data,
+            mime_type=mime_type,
+            cancel_check=cancel_check,
+            file_path=file_path,
         )
         response = run_cancellable(
             lambda: client.models.generate_content(
@@ -447,13 +453,24 @@ def _gemini_media_part(
     data: bytes,
     mime_type: str,
     cancel_check: Callable[[], bool],
+    file_path: str | Path | None = None,
 ) -> tuple[Any, Any]:
     """Inline bytes when small; Gemini Files API upload when over the inline cap."""
     from .cancellation import raise_if_cancelled
 
     raise_if_cancelled(cancel_check)
     mime = (mime_type or "application/octet-stream").split(";", 1)[0].strip()
-    if len(data) <= MAX_INLINE_BYTES:
+
+    upload_source: str | None = None
+    if file_path is not None:
+        src = Path(file_path)
+        if src.is_file():
+            size = src.stat().st_size
+            if size <= MAX_INLINE_BYTES:
+                return types.Part.from_bytes(data=src.read_bytes(), mime_type=mime), None
+            upload_source = str(src)
+
+    if upload_source is None and len(data) <= MAX_INLINE_BYTES:
         return types.Part.from_bytes(data=data, mime_type=mime), None
 
     import tempfile
@@ -462,11 +479,13 @@ def _gemini_media_part(
     suffix = _suffix_for_mime(mime)
     tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
-            handle.write(data)
-            tmp_path = handle.name
-        uploaded = client.files.upload(file=tmp_path, config={"mime_type": mime})
-        deadline = time.monotonic() + 120
+        if upload_source is None:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
+                handle.write(data)
+                tmp_path = handle.name
+            upload_source = tmp_path
+        uploaded = client.files.upload(file=upload_source, config={"mime_type": mime})
+        deadline = time.monotonic() + 240
         state = str(getattr(getattr(uploaded, "state", None), "name", "") or "")
         while state in {"PROCESSING", "STATE_UNSPECIFIED", ""}:
             raise_if_cancelled(cancel_check)

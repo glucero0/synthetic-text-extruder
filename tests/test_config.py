@@ -188,6 +188,9 @@ def test_settings_html_exposes_library_exports_and_archive_menu():
     assert 'id="btn-edit-crop-start"' in html
     assert 'id="btn-edit-crop-apply"' in html
     assert 'id="btn-edit-crop-clear"' in html
+    assert 'id="btn-viewer-send-creator"' not in html
+    assert 'id="btn-edit-send-creator"' in html
+    assert 'id="btn-vedit-send-creator"' in html
     assert 'id="studio-mission-line"' not in html
     assert 'id="studio-load-hint"' not in html
     assert 'id="studio-enable-tools-hint"' not in html
@@ -198,6 +201,53 @@ def test_settings_html_exposes_library_exports_and_archive_menu():
     assert 'id="lineage-chain-menu"' not in html
     assert "Library folder" in html
     assert "Exports folder" in html
+
+
+def test_unified_left_nav_rail_order_file_menu_and_studio_help():
+    import re
+
+    html = (PROJECT_ROOT / "synthetic_text_extruder" / "ui" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    # Drop-down screen selector and hamburger icon are replaced on both PC and Android.
+    assert 'id="screen-select"' not in html
+    assert 'id="app-frame-top"' not in html
+    assert "app-menu-icon" not in html
+
+    # File menu stays at the top of the left-hand side menu before the screen buttons.
+    nav_start = html.index('id="app-nav"')
+    file_btn_pos = html.index('id="menu-app-btn"', nav_start)
+    nav_items_pos = html.index('id="app-nav-items"', nav_start)
+    assert nav_start < file_btn_pos < nav_items_pos
+    assert 'aria-label="File"' in html[file_btn_pos:nav_items_pos]
+    assert ">File<" in html[file_btn_pos:nav_items_pos]
+
+    # Exact left-rail order: Studio, Archives, Viewer, Image, Video, Prompts, and Settings at bottom.
+    nav_end = html.index("</nav>", nav_items_pos)
+    nav_items_html = html[nav_items_pos:nav_end]
+    btns = re.findall(
+        r'<button[^>]*class="([^"]*)"[^>]*data-nav-id="([^"]+)"[^>]*>.*?'
+        r'<span class="app-nav-label">([^<]+)</span>',
+        nav_items_html,
+        flags=re.DOTALL,
+    )
+    assert [(nav_id, label) for _cls, nav_id, label in btns] == [
+        ("form", "Studio"),
+        ("library", "Archives"),
+        ("viewer", "Viewer"),
+        ("image-edit", "Image"),
+        ("video-edit", "Video"),
+        ("prompt-editor", "Prompts"),
+        ("control", "Settings"),
+    ]
+    assert "app-nav-btn-bottom" in btns[-1][0]
+    assert all("app-nav-btn-bottom" not in cls for cls, _id, _lbl in btns[:-1])
+
+    # Help is not a separate rail menu item; it stays a button inside Creation Studio actions.
+    assert 'data-nav-id="help"' not in html
+    actions_start = html.index('class="form-actions studio-create-actions"')
+    actions_end = html.index("</div>", actions_start)
+    assert 'id="btn-studio-help"' in html[actions_start:actions_end]
 
 
 def test_studio_does_not_auto_seed_prompt_and_wires_new_creation():

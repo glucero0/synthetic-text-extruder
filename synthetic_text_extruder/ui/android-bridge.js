@@ -435,83 +435,8 @@
     }
   });
 
-  // ── 3. Left-Edge Navigation Rail + Touch Enhancements ────────────────
+  // ── 3. Android Touch Enhancements ────────────────────────────────────
   function buildMobileChrome() {
-    const shell = document.getElementById("app-shell");
-    const screenSelect = document.getElementById("screen-select");
-    if (!shell || !screenSelect || document.getElementById("mobile-nav")) return;
-
-    const nav = document.createElement("nav");
-    nav.id = "mobile-nav";
-    nav.className = "mobile-nav";
-    nav.setAttribute("aria-label", "Primary navigation");
-
-    // Dock the contextual file/export menu button at the top of the left rail
-    // so the top header bar (#app-frame-top) can be hidden completely.
-    const overflowMenu = document.getElementById("app-overflow-menu");
-    if (overflowMenu) {
-      const menuBtn = document.getElementById("menu-app-btn");
-      if (menuBtn && !menuBtn.querySelector(".mobile-nav-label")) {
-        const lbl = document.createElement("span");
-        lbl.className = "mobile-nav-label";
-        lbl.textContent = "Menu";
-        menuBtn.appendChild(lbl);
-      }
-      nav.appendChild(overflowMenu);
-    }
-
-    const navList = document.createElement("div");
-    navList.className = "mobile-nav-items";
-
-    const items = [
-      { id: "form", label: "Studio", icon: "✦" },
-      { id: "viewer", label: "Viewer", icon: "◫" },
-      { id: "library", label: "Archives", icon: "▤" },
-      { id: "image-edit", label: "Image", icon: "◐" },
-      { id: "video-edit", label: "Video", icon: "▷" },
-      { id: "prompt-editor", label: "Prompts", icon: "✎" },
-      { id: "control", label: "Settings", icon: "⚙", bottom: true },
-    ];
-
-    function switchScreen(id) {
-      screenSelect.value = id;
-      screenSelect.dispatchEvent(new Event("change", { bubbles: true }));
-      syncNavActive();
-    }
-
-    function syncNavActive() {
-      const cur = screenSelect.value || "form";
-      navList.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
-        const target = btn.getAttribute("data-nav-id");
-        const active = target === cur;
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-current", active ? "page" : "false");
-      });
-    }
-
-    items.forEach((item) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "mobile-nav-btn" + (item.bottom ? " mobile-nav-btn-bottom" : "");
-      btn.setAttribute("data-nav-id", item.id);
-      btn.innerHTML =
-        '<span class="mobile-nav-icon" aria-hidden="true">' +
-        item.icon +
-        '</span><span class="mobile-nav-label">' +
-        item.label +
-        "</span>";
-      btn.addEventListener("click", () => {
-        switchScreen(item.id);
-      });
-      navList.appendChild(btn);
-    });
-
-    nav.appendChild(navList);
-    screenSelect.addEventListener("change", syncNavActive);
-    window.addEventListener("ste:screen-changed", syncNavActive);
-    shell.appendChild(nav);
-    syncNavActive();
-
     // Add Camera Photo shortcut inside Studio Sources actions on Android
     const sourcesActions = document.querySelector(".studio-sources-actions");
     if (sourcesActions && !document.getElementById("btn-studio-camera-photo")) {

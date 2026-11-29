@@ -692,3 +692,132 @@ def test_gather_then_synthesize_unreadable_json_still_embeds_figures(
         sec["figureId"] for sec in result["meta"]["reportLayout"]["sections"]
     ]
     assert figs[0]["id"] in figure_ids
+
+
+def test_gather_video_source_uses_multimodal_video_brief_with_focus(tmp_path, monkeypatch):
+    media = tmp_path / "media"
+    media.mkdir()
+    clip_path = media / "dogs.mp4"
+    clip_path.write_bytes(b"\x00\x00\x00\x18ftypmp42fake-video-bytes")
+    monkeypatch.setattr("synthetic_text_extruder.media_store.PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        "synthetic_text_extruder.media_store.load_config",
+        lambda: {"paths": {"media": "media"}},
+    )
+    captured = {}
+
+    def forbid_audio_only(*args, **kwargs):
+        raise AssertionError("Video brief should not strip to audio-only _extract_video")
+
+    def fake_multimodal(data, *, mime_type, prompt, file_path=None, **kwargs):
+        captured["mime_type"] = mime_type
+        captured["prompt"] = prompt
+        captured["file_path"] = file_path
+        return (
+            "Camera moves from a carpeted room into a kitchen as two small dogs run excitedly.",
+            "gemini-2.5-flash",
+        )
+
+    monkeypatch.setattr(
+        "synthetic_text_extruder.extract_text._extract_video",
+        forbid_audio_only,
+    )
+    monkeypatch.setattr(
+        "synthetic_text_extruder.extract_text._gemini_multimodal",
+        fake_multimodal,
+    )
+    vid = build_media_creation(
+        modality="video",
+        prompt="dogs",
+        media_path="media/dogs.mp4",
+        mime_type="video/mp4",
+        title="Dogs clip",
+        creation_id="doc_dogs",
+    )
+    briefs = gather_source_briefs(
+        [vid],
+        config={"paths": {"media": "media"}, "gemini": {"text_model": "gemini-2.5-flash"}},
+        user_prompt="Summarize and focus on what the dogs are doing",
+    )
+    assert len(briefs) == 1
+    assert not briefs[0]["error"]
+    assert "two small dogs" in briefs[0]["brief"]
+    assert captured["mime_type"] == "video/mp4"
+    assert captured["file_path"] == clip_path
+    assert "visual setting, camera movement" in captured["prompt"]
+    assert "Summarize and focus on what the dogs are doing" in captured["prompt"]
+
+
+def test_gemini_media_part_file_path_inline_vs_direct_upload(tmp_path, monkeypatch):
+    from synthetic_text_extruder import extract_text
+
+    small = tmp_path / "small.mp4"
+    small.write_bytes(b"small-mp4-payload")
+
+    class FakeTypes:
+        @staticmethod
+        def Part_from_bytes(data, mime_type):
+            return ("inline", data, mime_type)
+
+        class Part:
+            @staticmethod
+            def from_bytes(*, data, mime_type):
+                return ("inline", data, mime_type)
+
+    uploads = []
+
+    class FakeUploaded:
+        name = "files/vid123"
+
+        class state:
+            name = "ACTIVE"
+
+    class FakeClient:
+        class files:
+            @staticmethod
+            def upload(*, file, config):
+                uploads.append((file, config))
+                return FakeUploaded()
+
+    part, uploaded = extract_text._gemini_media_part(
+        FakeClient(),
+        FakeTypes,
+        data=b"",
+        mime_type="video/mp4",
+        cancel_check=lambda: False,
+        file_path=small,
+    )
+    assert uploaded is None
+    assert part == ("inline", b"small-mp4-payload", "video/mp4")
+    assert uploads == []
+
+    monkeypatch.setattr(extract_text, "MAX_INLINE_BYTES", 8)
+    part2, uploaded2 = extract_text._gemini_media_part(
+        FakeClient(),
+        FakeTypes,
+        data=b"",
+        mime_type="video/mp4",
+        cancel_check=lambda: False,
+        file_path=small,
+    )
+    assert uploaded2 is not None
+    assert part2 is uploaded2
+    assert uploads == [(str(small), {"mime_type": "video/mp4"})]
+
+
+def test_wants_source_report_describe_and_questions_without_breaking_extract_or_edits():
+    vid = {"id": "v", "modality": "video"}
+    img = {"id": "i", "modality": "image"}
+    layout_img = {"id": "l", "modality": "image", "meta": {"extractedLayout": {"isUi": True}}}
+
+    assert wants_source_report("describe this video", [vid]) is True
+    assert wants_source_report("describe what happens in this video of my dogs", [vid]) is True
+    assert wants_source_report("what breeds are the dogs in this video?", [vid]) is True
+    assert wants_source_report("explain what is happening here", [img]) is True
+
+    assert wants_source_report("transcribe this clip", [vid]) is False
+    assert wants_source_report("extract the text", [img]) is False
+    assert wants_source_report("analyze the ui layout", [img]) is False
+    assert wants_source_report("make it darker", [img]) is False
+    assert wants_source_report("can you generate a video of the harbor?", [img]) is False
+    assert wants_source_report("recreate this dialog as HTML", [layout_img]) is False

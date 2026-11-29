@@ -172,6 +172,42 @@ _SUMMARIZE_TO_MEDIA_RE = re.compile(
     re.IGNORECASE | re.VERBOSE | re.DOTALL,
 )
 
+# Explicit media-generation verbs (used so "describe this video of…" is not treated as Veo).
+_MEDIA_GEN_ACTION_RE = re.compile(
+    r"""
+    (?:
+        \b(?:create|generate|make|draw|paint|render|design|produce|shoot|film|compose|score)\b
+        .{0,48}?
+        \b(?:an?\s+|the\s+)?(?:image|picture|illustration|artwork|drawing|photo|photograph|portrait|video|clip|animation|footage|movie|cinematic|music(?:\s+clip)?|song|soundtrack|jingle|melody|tune|instrumental|chiptune)\b
+      | \b(?:turn|convert|transform|morph|change)\b
+        .{0,48}?
+        \b(?:into|to)\b
+        .{0,24}?
+        \b(?:an?\s+)?(?:video|clip|animation|footage|movie|image|picture|song|music)\b
+      | \banimate\b
+      | \b(?:veo|lyria|text[\s\-]?to[\s\-]?(?:image|video|music))\b
+    )
+    """,
+    re.IGNORECASE | re.VERBOSE | re.DOTALL,
+)
+
+_SOURCE_ANALYSIS_RE = re.compile(
+    r"""
+    (?:
+        \b(?:describe|describing|description\s+of|explain|walk\s+me\s+through|break\s+down|analyze|analyse)\b
+      | \btell\s+me\s+(?:about|what|who|where|when|why|how|whether|if)\b
+      | ^\s*(?:what|who|where|when|why|how|which|is\s+there|are\s+there|do\s+you\s+see|can\s+you\s+(?:see|tell|describe|explain))\b
+      | \?\s*$
+    )
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+_UI_REBUILD_CODE_RE = re.compile(
+    r"\b(?:html|css|javascript|typescript|recreate)\b",
+    re.IGNORECASE,
+)
+
 _TEXT_PROMPT_RE = re.compile(
     r"""
     (?:
@@ -339,6 +375,20 @@ def infer_report_intent(prompt: str) -> bool:
     return True
 
 
+def infer_source_analysis_intent(prompt: str) -> bool:
+    """True when the prompt asks to describe, explain, or answer a question about sources."""
+    text = (prompt or "").strip()
+    if not text:
+        return False
+    if infer_layout_extract_intent(text) or infer_text_extract_intent(text):
+        return False
+    if _SUMMARIZE_TO_MEDIA_RE.search(text) or _MEDIA_GEN_ACTION_RE.search(text):
+        return False
+    if _UI_REBUILD_CODE_RE.search(text):
+        return False
+    return bool(_SOURCE_ANALYSIS_RE.search(text))
+
+
 def infer_prompt_modality(prompt: str) -> Modality | None:
     """
     Infer strong user intent from the prompt.
@@ -354,8 +404,8 @@ def infer_prompt_modality(prompt: str) -> Modality | None:
     if infer_layout_extract_intent(text) or infer_text_extract_intent(text):
         return "text"
 
-    # "Create a report … summary of the video" is a document, not Veo.
-    if infer_report_intent(text):
+    # "Create a report … summary of the video" or "describe this video…" is a document, not Veo.
+    if infer_report_intent(text) or infer_source_analysis_intent(text):
         return "text"
 
     # Audio before video: "generate a music clip" must not become Veo.
