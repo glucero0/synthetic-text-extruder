@@ -19,6 +19,30 @@
       "expected": {"job": "report", "modality": "text"}
     },
     {
+      "id": "describe-video-is-report",
+      "prompt": "describe what happens in this video",
+      "sources": [
+        {"id": "v", "modality": "video", "title": "Dogs clip", "filename": "dogs.mp4"}
+      ],
+      "expected": {"job": "report", "modality": "text"}
+    },
+    {
+      "id": "question-about-video-is-report",
+      "prompt": "what breeds are the dogs in this video?",
+      "sources": [
+        {"id": "v", "modality": "video", "title": "Dogs clip", "filename": "dogs.mp4"}
+      ],
+      "expected": {"job": "report", "modality": "text"}
+    },
+    {
+      "id": "collection-describe-each-stays-generic-map",
+      "prompt": "describe each photo",
+      "sources": [
+        {"id": "col", "modality": "text", "title": "Photos (3 files)", "isCollection": true}
+      ],
+      "expected": {"job": "collection", "collectionKind": "generic_map", "modality": "text"}
+    },
+    {
       "id": "two-sources-empty-prompt",
       "prompt": "",
       "sources": [

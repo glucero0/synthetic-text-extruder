@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Synthetic Text Extruder</title>
-  <link rel="stylesheet" href="styles.css?v=modern30" />
-  <link rel="stylesheet" href="modern.css?v=modern18" />
-  <link rel="stylesheet" href="mobile.css?v=android9" />
+  <link rel="stylesheet" href="styles.css?v=modern31" />
+  <link rel="stylesheet" href="modern.css?v=modern19" />
+  <link rel="stylesheet" href="mobile.css?v=android10" />
 </head>
 <body>
   <div id="desktop">
     <div id="app-shell">
-      <header id="app-frame-top">
+      <nav id="app-nav" class="app-nav" aria-label="Primary navigation">
         <div class="app-menu" id="app-overflow-menu">
           <button
             type="button"
@@ -20,11 +20,11 @@
             aria-haspopup="menu"
             aria-expanded="false"
             aria-controls="menu-app-panel"
-            aria-label="Menu"
+            aria-label="File"
           >
-            <span class="app-menu-icon" aria-hidden="true"></span>
+            <span class="app-nav-label">File</span>
           </button>
-          <div class="app-menu-panel" id="menu-app-panel" hidden role="menu">
+          <div class="app-menu-panel" id="menu-app-panel" hidden role="menu" aria-label="File">
             <div class="menu-group" data-screen="form">
               <button type="button" id="btn-studio-load-text" role="menuitem">Load Text…</button>
               <button type="button" id="btn-studio-load-image" role="menuitem">Load Image…</button>
@@ -53,7 +53,6 @@
             </div>
             <div class="menu-group" data-screen="viewer">
               <button type="button" id="btn-use-basis" hidden role="menuitem">Use as Basis</button>
-              <button type="button" id="btn-viewer-send-creator" hidden role="menuitem">Save and Send to Creator</button>
               <button type="button" id="btn-voice" hidden role="menuitem">Voice Reader</button>
             </div>
             <div class="menu-group" data-screen="viewer">
@@ -74,17 +73,37 @@
             </div>
           </div>
         </div>
-        <select id="screen-select" aria-label="Switch screen">
-          <option value="form">Creation Studio</option>
-          <option value="library">Archives</option>
-          <option value="viewer">Viewer</option>
-          <option value="image-edit">Image Editor</option>
-          <option value="video-edit">Video Editor</option>
-          <option value="prompt-editor">Prompt Editor</option>
-          <option value="control">Settings</option>
-          <option value="help">Help</option>
-        </select>
-      </header>
+        <div class="app-nav-items" id="app-nav-items">
+          <button type="button" class="app-nav-btn is-active" data-nav-id="form" aria-current="page">
+            <span class="app-nav-icon" aria-hidden="true">✦</span>
+            <span class="app-nav-label">Studio</span>
+          </button>
+          <button type="button" class="app-nav-btn" data-nav-id="library" aria-current="false">
+            <span class="app-nav-icon" aria-hidden="true">▤</span>
+            <span class="app-nav-label">Archives</span>
+          </button>
+          <button type="button" class="app-nav-btn" data-nav-id="viewer" aria-current="false">
+            <span class="app-nav-icon" aria-hidden="true">◫</span>
+            <span class="app-nav-label">Viewer</span>
+          </button>
+          <button type="button" class="app-nav-btn" data-nav-id="image-edit" aria-current="false">
+            <span class="app-nav-icon" aria-hidden="true">◐</span>
+            <span class="app-nav-label">Image</span>
+          </button>
+          <button type="button" class="app-nav-btn" data-nav-id="video-edit" aria-current="false">
+            <span class="app-nav-icon" aria-hidden="true">▷</span>
+            <span class="app-nav-label">Video</span>
+          </button>
+          <button type="button" class="app-nav-btn" data-nav-id="prompt-editor" aria-current="false">
+            <span class="app-nav-icon" aria-hidden="true">✎</span>
+            <span class="app-nav-label">Prompts</span>
+          </button>
+          <button type="button" class="app-nav-btn app-nav-btn-bottom" data-nav-id="control" aria-current="false">
+            <span class="app-nav-icon" aria-hidden="true">⚙</span>
+            <span class="app-nav-label">Settings</span>
+          </button>
+        </div>
+      </nav>
       <div id="windows-layer">
 
       <!-- Creation Studio -->
@@ -928,20 +947,23 @@
             <fieldset>
               <legend>Sources &amp; Illustrated Reports</legend>
               <p>
-                <strong>Menu → Load Files / Folder</strong> (or Load Text / Image /
+                <strong>File → Load Files / Folder</strong> (or Load Text / Image /
                 Video / PDF) adds attachments directly to the <strong>Sources</strong>
                 pane — Creation Studio is the hub, so you do not have to pass through
                 an editor first.
               </p>
               <p>
-                Attach mixed sources (image, video, text, PDF, audio). With two or more
-                tray sources, <strong>CREATE</strong> writes a cited illustrated report
-                (pictures stay in the Viewer, and Export PDF / PNG includes them).
-                Click any source row to preview it; text scrolls inline in the pane.
-                Use <strong>⋯</strong> on a source to insert its filename into the
-                prompt, copy the filename, or remove the source. For a song,
-                <strong>Use as Basis</strong> attaches the track as a source for reports
-                or transcripts (Lyria does not accept audio input).
+                Attach one or more sources (image, video, text, PDF, audio). With two
+                or more tray sources — or when you prompt <strong>summarize</strong>,
+                <strong>describe</strong>, or ask a question about an attached video or
+                image — <strong>CREATE</strong> watches and listens to the full media
+                (visual scenes, actions, on-screen text, and dialogue) and writes a
+                cited illustrated report (pictures stay in the Viewer, and Export PDF /
+                PNG includes them). Click any source row to preview it; text scrolls
+                inline in the pane. Use <strong>⋯</strong> on a source to insert its
+                filename into the prompt, copy the filename, or remove the source. For
+                a song, <strong>Use as Basis</strong> attaches the track as a source for
+                reports or transcripts (Lyria does not accept audio input).
               </p>
             </fieldset>
 
@@ -1139,7 +1161,7 @@
   <script src="vendor/jspdf.umd.min.js"></script>
   <script src="catalog.js"></script>
   <script src="image_edit.js"></script>
-  <script src="android-bridge.js?v=android6"></script>
-  <script src="app.js?v=modern37"></script>
+  <script src="android-bridge.js?v=android7"></script>
+  <script src="app.js?v=modern39"></script>
 </body>
 </html>

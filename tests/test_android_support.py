@@ -138,6 +138,78 @@ def test_api_import_uploaded_files_and_export_payload(monkeypatch, tmp_path):
     assert len(dup_res["creations"]) == 2
     assert [c["meta"]["originalFilename"] for c in dup_res["creations"]] == ["scan.txt", "scan.txt"]
 
+    # Export payload works for video (.mp4), audio (.mp3), PDF (.pdf), and image (.png)
+    media_dir = tmp_path / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    (media_dir / "clip.mp4").write_bytes(b"ftypmp42video")
+    (media_dir / "track.wav").write_bytes(b"RIFFwaveaudio")
+    (media_dir / "paper.pdf").write_bytes(b"%PDF-1.4\n%test")
+    (media_dir / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    vid_exp = api.prepare_export_payload(
+        {
+            "id": "v1",
+            "title": "Sunset Reel",
+            "modality": "video",
+            "mediaPath": "media/clip.mp4",
+            "mimeType": "video/mp4",
+        }
+    )
+    assert vid_exp["ok"] is True
+    assert vid_exp["filename"] == "sunset-reel.mp4"
+    assert vid_exp["mimeType"] == "video/mp4"
+    assert vid_exp["size"] == len(b"ftypmp42video")
+    assert base64.b64decode(vid_exp["base64"]) == b"ftypmp42video"
+
+    aud_exp = api.prepare_export_payload(
+        {
+            "id": "a1",
+            "title": "Lofi Beat",
+            "modality": "audio",
+            "mediaPath": "media/track.wav",
+            "mimeType": "audio/wav",
+        }
+    )
+    assert aud_exp["ok"] is True
+    assert aud_exp["filename"] == "lofi-beat.mp3"
+    assert aud_exp["mimeType"] == "audio/wav"
+    assert base64.b64decode(aud_exp["base64"]) == b"RIFFwaveaudio"
+
+    pdf_exp = api.prepare_export_payload(
+        {
+            "id": "p1",
+            "title": "Field Guide",
+            "modality": "pdf",
+            "mediaPath": "media/paper.pdf",
+            "mimeType": "application/pdf",
+        }
+    )
+    assert pdf_exp["ok"] is True
+    assert pdf_exp["filename"] == "field-guide.pdf"
+    assert pdf_exp["mimeType"] == "application/pdf"
+    assert base64.b64decode(pdf_exp["base64"]) == b"%PDF-1.4\n%test"
+
+    img_exp = api.prepare_export_payload(
+        {
+            "id": "i1",
+            "title": "Harbor Dusk",
+            "modality": "image",
+            "mediaPath": "media/pic.png",
+            "mimeType": "image/png",
+        }
+    )
+    assert img_exp["ok"] is True
+    assert img_exp["filename"] == "harbor-dusk.png"
+    assert img_exp["mimeType"] == "image/png"
+    assert base64.b64decode(img_exp["base64"]) == b"\x89PNG\r\n\x1a\n"
+
+    missing_path = api.prepare_export_payload({"id": "none", "title": "Text Only"})
+    assert missing_path["ok"] is False
+    unreadable = api.prepare_export_payload(
+        {"id": "bad", "title": "Ghost", "mediaPath": "media/does_not_exist.mp4"}
+    )
+    assert unreadable["ok"] is False
+
 
 def test_android_server_picked_folder_flat_and_recursive(monkeypatch, tmp_path):
     monkeypatch.setenv(platform_env.PLATFORM_ENV_VAR, "android")
@@ -525,5 +597,36 @@ def test_android_server_rpc_auth_and_html_injection(monkeypatch, tmp_path):
         body = json.loads(urllib.request.urlopen(ok_req, timeout=5).read().decode("utf-8"))
         assert body["ok"] is True
         assert body["result"]["ok"] is True
+
+        # End-to-end Android HTTP RPC for Viewer Save MP4 / MP3 / PDF export payload
+        rpc_media = tmp_path / "media"
+        rpc_media.mkdir(parents=True, exist_ok=True)
+        (rpc_media / "rpc_doc.pdf").write_bytes(b"%PDF-1.4\n%rpc")
+        exp_req = urllib.request.Request(
+            f"{origin}/api/rpc/prepare_export_payload",
+            data=json.dumps(
+                {
+                    "args": [
+                        {
+                            "id": "rpc_pdf_1",
+                            "title": "Android Export Guide",
+                            "modality": "pdf",
+                            "mediaPath": "media/rpc_doc.pdf",
+                            "mimeType": "application/pdf",
+                        }
+                    ]
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-STE-Token": token},
+            method="POST",
+        )
+        exp_body = json.loads(
+            urllib.request.urlopen(exp_req, timeout=5).read().decode("utf-8")
+        )
+        assert exp_body["ok"] is True
+        assert exp_body["result"]["ok"] is True
+        assert exp_body["result"]["filename"] == "android-export-guide.pdf"
+        assert exp_body["result"]["mimeType"] == "application/pdf"
+        assert base64.b64decode(exp_body["result"]["base64"]) == b"%PDF-1.4\n%rpc"
     finally:
         android_server.stop_android_server()

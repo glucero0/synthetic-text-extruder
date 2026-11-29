@@ -197,15 +197,73 @@ legend {
   border-top: 1px solid var(--ui-border-mid);
 }
 
-#app-frame-top {
+.app-nav {
   background: var(--ui-window);
-  color: var(--ui-text);
-  border-bottom: 1px solid var(--ui-border-mid);
+  border-right: 1px solid var(--ui-border-mid);
 }
 
 .app-menu-btn {
-  border-color: transparent;
+  border: 0;
+  border-radius: 10px;
   background: transparent;
+  color: var(--ui-text);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.app-menu-btn:not(:disabled):hover,
+.app-menu-btn[aria-expanded="true"] {
+  background: var(--ui-highlight);
+  color: var(--ui-text);
+  filter: none;
+}
+
+.app-nav-btn {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ui-muted);
+  padding: 8px 4px;
+  min-height: 48px;
+  font-size: 11px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.app-nav-btn:not(:disabled):hover {
+  background: var(--ui-highlight);
+  color: var(--ui-text);
+  filter: none;
+}
+
+.app-nav-btn-bottom {
+  margin-top: auto;
+}
+
+.app-nav-btn .app-nav-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.app-nav-btn.is-active {
+  color: var(--ui-text);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--ui-text);
+  background: var(--ui-highlight);
+}
+
+.app-nav-btn[hidden],
+html[data-video-editor="false"] #btn-edit-video,
+html[data-video-editor="false"] .app-nav-btn[data-nav-id="video-edit"] {
+  display: none !important;
 }
 
 .app-menu-panel {

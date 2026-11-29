@@ -12,6 +12,7 @@
   --icon-fg: #000000;
   --icon-shadow: #000000;
   --icon-glyph-bg: #ffffff;
+  --nav-rail-width: 72px;
   --app-frame-h: 40px;
   --app-menu-h: 32px;
   --app-status-h: 28px;
@@ -136,24 +137,47 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding-left: var(--nav-rail-width);
   z-index: 5;
   background: var(--ui-window);
   color: var(--ui-text);
 }
 
-#app-frame-top {
-  flex-shrink: 0;
+.app-nav {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--app-frame-h);
-  padding: 6px 10px;
-  background: var(--ui-title);
-  color: var(--ui-title-text);
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--nav-rail-width);
+  padding: 10px 4px;
+  background: var(--ui-window);
+  border-right: 1px solid var(--ui-border-mid);
+  z-index: 900;
+  gap: 6px;
+  overflow: visible;
 }
 
-#app-frame-top select {
-  min-width: 200px;
+.app-nav-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.app-nav #app-overflow-menu {
+  flex: 0 0 auto;
+  width: 100%;
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--ui-border-mid);
+}
+
+.app-nav #app-overflow-menu[hidden] {
+  display: none !important;
 }
 
 .app-menu {
@@ -161,29 +185,22 @@ body {
 }
 
 .app-menu-btn {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  min-width: 36px;
-  min-height: 32px;
-  padding: 0;
-}
-
-.app-menu-icon {
-  display: block;
-  width: 16px;
-  height: 2px;
-  background: currentColor;
-  box-shadow: 0 -5px currentColor, 0 5px currentColor;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 4px;
 }
 
 .app-menu-panel {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
+  top: 0;
+  left: calc(100% + 6px);
+  z-index: 1300;
   min-width: 240px;
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   padding: 4px 0;

@@ -6,6 +6,7 @@
 html[data-platform="android"] {
   --mobile-nav-height: 62px;
   --mobile-rail-width: 72px;
+  --nav-rail-width: var(--mobile-rail-width);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -47,9 +48,7 @@ html[data-platform="android"] input[type="radio"] {
   height: 22px;
 }
 
-/* Top dropdown bar is replaced completely by the left navigation rail on Android */
-html[data-platform="android"] #app-frame-top,
-html[data-platform="android"] #screen-select,
+/* Bottom desktop status bar is hidden on Android */
 html[data-platform="android"] #app-status {
   display: none !important;
 }
@@ -67,101 +66,34 @@ html[data-platform="android"] .window-body {
   -webkit-overflow-scrolling: touch;
 }
 
-/* ── Left-Edge Navigation Rail (Android / Foldable) ─────────────────── */
-.mobile-nav {
-  display: none;
-}
-
-html[data-platform="android"] .mobile-nav {
-  display: flex;
-  flex-direction: column;
-  position: fixed;
+/* ── Left-Edge Navigation Rail (Safe-Area & Touch Sizing on Android) ── */
+html[data-platform="android"] .app-nav {
   top: var(--safe-top);
   bottom: 0;
   left: var(--safe-left);
   width: var(--mobile-rail-width);
   padding: 10px 4px calc(10px + var(--safe-bottom));
-  background: var(--ui-window, #ffffff);
-  border-right: 1px solid var(--ui-border-mid, #d0d0d0);
-  z-index: 900;
-  gap: 6px;
-  overflow: visible;
 }
 
-html[data-platform="android"] .mobile-nav-items {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow-y: auto;
+html[data-platform="android"] .app-nav-items {
   -webkit-overflow-scrolling: touch;
 }
 
-html[data-platform="android"] .mobile-nav #app-overflow-menu {
-  flex: 0 0 auto;
-  width: 100%;
-  padding-bottom: 6px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid var(--ui-border-mid, #d0d0d0);
-}
-
-html[data-platform="android"] .mobile-nav #app-overflow-menu[hidden] {
-  display: none !important;
-}
-
-html[data-platform="android"] .mobile-nav #menu-app-btn {
-  width: 100%;
-  min-height: 50px;
+html[data-platform="android"] .app-nav #menu-app-btn {
+  min-height: 48px;
   padding: 8px 4px;
-  border: 0;
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--ui-text, #000000);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-html[data-platform="android"] .mobile-nav #menu-app-panel {
-  top: 0;
-  left: calc(100% + 6px);
-  z-index: 1300;
+html[data-platform="android"] .app-nav #menu-app-panel {
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px);
 }
 
-html[data-platform="android"] .mobile-nav-btn {
-  flex: 0 0 auto;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ui-muted, #555555);
+html[data-platform="android"] .app-nav-btn {
   padding: 9px 4px;
   min-height: 52px;
   font-size: 11px;
-  font-weight: 500;
-}
-
-html[data-platform="android"] .mobile-nav-btn-bottom {
-  margin-top: auto;
-}
-
-html[data-platform="android"] .mobile-nav-btn .mobile-nav-icon {
-  font-size: 18px;
-  line-height: 1;
-}
-
-html[data-platform="android"] .mobile-nav-btn.is-active {
-  color: var(--ui-text, #000000);
-  font-weight: 700;
-  box-shadow: inset 3px 0 0 var(--ui-text, #000000);
-  background: color-mix(in srgb, var(--ui-text, #000000) 7%, transparent);
 }
 
 /* ── Compact Single-Screen Layouts (Phone / Closed Foldable) ────────── */
@@ -326,8 +258,7 @@ html[data-platform="android"][data-posture="expanded"] .image-edit-layout {
 
 /* Hide desktop-only controls on Android */
 html[data-platform="android"][data-video-editor="false"] #btn-edit-video,
-html[data-platform="android"][data-video-editor="false"] .mobile-nav-btn[data-nav-id="video-edit"],
-html[data-platform="android"][data-video-editor="false"] option[value="video-edit"],
+html[data-platform="android"][data-video-editor="false"] .app-nav-btn[data-nav-id="video-edit"],
 html[data-platform="android"] .settings-nav-item[data-settings-page="storage"],
 html[data-platform="android"] #control-pane-storage,
 html[data-platform="android"] #btn-pick-media-folder,

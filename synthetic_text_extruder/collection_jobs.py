@@ -166,6 +166,7 @@ def plan_collection_job(prompt: str, *, has_collection: bool = False) -> dict[st
         in {
             "",
             "write a single report from the attached sources. combine transcripts, image descriptions, and document text. cite each source by title.",
+            "write a single report from the attached sources. combine video and image descriptions, transcripts, and document text. cite each source by title.",
         }
     ) and (has_collection or batch):
         return {"kind": "report", "filters": {}, "secondsPerPage": 1.5}

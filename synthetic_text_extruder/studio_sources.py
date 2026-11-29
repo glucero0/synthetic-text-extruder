@@ -12,6 +12,7 @@ from .modality import (
     infer_layout_extract_intent,
     infer_prompt_modality,
     infer_report_intent,
+    infer_source_analysis_intent,
     infer_text_extract_intent,
     normalize_modality,
 )
@@ -23,19 +24,28 @@ ProgressCallback = Callable[[Any], None]
 MAX_SOURCES = 12
 TEXT_BODY_MAX = 80_000
 _MAX_FIGURE_BYTES = 18 * 1024 * 1024
+MAX_VIDEO_BRIEF_BYTES = 250 * 1024 * 1024
 _MAX_LAYOUT_SECTIONS = 24
 _MAX_PARAS_PER_SECTION = 12
 _MAX_PARA_CHARS = 4000
 _MAX_ORIGINAL_FILENAME = 200
 DEFAULT_REPORT_PROMPT = (
-    "Write a single report from the attached sources. Combine transcripts, "
-    "image descriptions, and document text. Cite each source by title."
+    "Write a single report from the attached sources. Combine video and image "
+    "descriptions, transcripts, and document text. Cite each source by title."
 )
 
 IMAGE_BRIEF_PROMPT = (
     "Write a concise research brief for this image (about 120–200 words). "
     "Include the subject, setting, any readable text (OCR), and notable details. "
     "Do not invent facts you cannot see."
+)
+
+VIDEO_BRIEF_PROMPT = (
+    "Watch and listen to this video carefully and write a thorough, chronological "
+    "brief (about 150–300 words). Describe the visual setting, camera movement, "
+    "people or animals and their actions, any readable on-screen text, and spoken "
+    "dialogue or notable background sounds. Do not invent details you cannot see "
+    "or hear."
 )
 
 AUDIO_BRIEF_PROMPT = (
@@ -137,6 +147,9 @@ def wants_source_report(prompt: str, sources: list[dict[str, Any]] | None) -> bo
         if any(creation_source_modality(s) in {"image", "video"} for s in items):
             return False
 
+    if infer_source_analysis_intent(text):
+        return True
+
     if len(items) >= 2:
         from .lineage import extra_sources_are_lineage_context
 
@@ -152,6 +165,9 @@ def wants_source_report(prompt: str, sources: list[dict[str, Any]] | None) -> bo
         return True
     if only in {"image", "video"}:
         if infer_layout_extract_intent(text) or infer_text_extract_intent(text):
+            return False
+        only_meta = items[0].get("meta") if isinstance(items[0].get("meta"), dict) else {}
+        if only_meta.get("extractedLayout"):
             return False
         return prompt_mod == "text"
     return False
@@ -437,12 +453,25 @@ def _truncate_brief(text: str) -> str:
     return body
 
 
+def _brief_prompt_with_focus(base_prompt: str, user_prompt: str | None) -> str:
+    focus = (user_prompt or "").strip()
+    if not focus or focus.casefold() == DEFAULT_REPORT_PROMPT.casefold():
+        return base_prompt
+    return (
+        f"{base_prompt}\n\n"
+        "User request / focus (pay special attention to details relevant to this "
+        "request while staying strictly factual to what is in the source):\n"
+        f"{focus[:2000]}"
+    )
+
+
 def _brief_from_creation(
     creation: dict[str, Any],
     *,
     config: dict[str, Any],
     progress: ProgressCallback | None = None,
     cancel_event: Any = None,
+    user_prompt: str | None = None,
 ) -> dict[str, Any]:
     from .cancellation import raise_if_cancelled
     from .extract_text import (
@@ -476,11 +505,11 @@ def _brief_from_creation(
         return out
 
     path = resolve_media_path(creation.get("mediaPath"), config=config)
-    raw = read_media_bytes(creation.get("mediaPath"), config=config)
     mime = str(creation.get("mimeType") or "").lower() or "application/octet-stream"
 
     try:
         if modality == "image":
+            raw = read_media_bytes(creation.get("mediaPath"), config=config)
             if not raw:
                 raise RuntimeError("Image file is missing on disk.")
             if len(raw) > MAX_INLINE_BYTES:
@@ -489,7 +518,7 @@ def _brief_from_creation(
             text, _model = _gemini_multimodal(
                 raw,
                 mime_type=image_mime,
-                prompt=IMAGE_BRIEF_PROMPT,
+                prompt=_brief_prompt_with_focus(IMAGE_BRIEF_PROMPT, user_prompt),
                 config=config,
                 model_id=model_id,
                 progress=progress,
@@ -498,19 +527,75 @@ def _brief_from_creation(
             )
             out["brief"] = _truncate_brief(text)
         elif modality == "video":
-            if path is None:
-                raise RuntimeError("Video file is missing on disk.")
-            text, _model, _kind = _extract_video(
-                path,
-                mime_type=mime if mime.startswith("video/") else "video/mp4",
-                config=config,
-                model_id=model_id,
-                progress=progress,
-                cancel_check=_cancelled,
-                cancel_event=cancel_event,
-            )
+            video_mime = mime if mime.startswith("video/") else "video/mp4"
+            video_prompt = _brief_prompt_with_focus(VIDEO_BRIEF_PROMPT, user_prompt)
+            if path is not None and Path(path).is_file():
+                vpath = Path(path)
+                vsize = vpath.stat().st_size
+                if vsize <= MAX_VIDEO_BRIEF_BYTES:
+                    _emit(progress, f"Analyzing video: {title}…", percent=35)
+                    text, _model = _gemini_multimodal(
+                        b"",
+                        mime_type=video_mime,
+                        prompt=video_prompt,
+                        config=config,
+                        model_id=model_id,
+                        progress=progress,
+                        cancel_check=_cancelled,
+                        cancel_event=cancel_event,
+                        file_path=vpath,
+                    )
+                else:
+                    _emit(
+                        progress,
+                        f"Sampling opening clip of large video: {title}…",
+                        percent=35,
+                    )
+                    try:
+                        from .video_edit import extract_video_clip_bytes
+
+                        clip = extract_video_clip_bytes(vpath, max_seconds=120)
+                        text, _model = _gemini_multimodal(
+                            clip,
+                            mime_type="video/mp4",
+                            prompt=video_prompt,
+                            config=config,
+                            model_id=model_id,
+                            progress=progress,
+                            cancel_check=_cancelled,
+                            cancel_event=cancel_event,
+                        )
+                    except Exception as clip_exc:  # noqa: BLE001
+                        logger.warning(
+                            "Large video clip sample failed (%s); falling back to audio transcript",
+                            clip_exc,
+                        )
+                        text, _model, _kind = _extract_video(
+                            vpath,
+                            mime_type=video_mime,
+                            config=config,
+                            model_id=model_id,
+                            progress=progress,
+                            cancel_check=_cancelled,
+                            cancel_event=cancel_event,
+                        )
+            else:
+                raw = read_media_bytes(creation.get("mediaPath"), config=config)
+                if not raw:
+                    raise RuntimeError("Video file is missing on disk.")
+                text, _model = _gemini_multimodal(
+                    raw,
+                    mime_type=video_mime,
+                    prompt=video_prompt,
+                    config=config,
+                    model_id=model_id,
+                    progress=progress,
+                    cancel_check=_cancelled,
+                    cancel_event=cancel_event,
+                )
             out["brief"] = _truncate_brief(text)
         elif modality == "audio":
+            raw = read_media_bytes(creation.get("mediaPath"), config=config)
             if not raw:
                 raise RuntimeError("Audio file is missing on disk.")
             if len(raw) > MAX_INLINE_BYTES:
@@ -519,7 +604,7 @@ def _brief_from_creation(
             text, _model = _gemini_multimodal(
                 raw,
                 mime_type=audio_mime,
-                prompt=AUDIO_BRIEF_PROMPT,
+                prompt=_brief_prompt_with_focus(AUDIO_BRIEF_PROMPT, user_prompt),
                 config=config,
                 model_id=model_id,
                 progress=progress,
@@ -528,6 +613,7 @@ def _brief_from_creation(
             )
             out["brief"] = _truncate_brief(text)
         elif modality == "pdf":
+            raw = read_media_bytes(creation.get("mediaPath"), config=config)
             if not raw:
                 raise RuntimeError("PDF file is missing on disk.")
             if len(raw) > MAX_INLINE_BYTES:
@@ -535,7 +621,7 @@ def _brief_from_creation(
             text, _model = _gemini_multimodal(
                 raw,
                 mime_type="application/pdf",
-                prompt=PDF_BRIEF_PROMPT,
+                prompt=_brief_prompt_with_focus(PDF_BRIEF_PROMPT, user_prompt),
                 config=config,
                 model_id=model_id,
                 progress=progress,
@@ -564,6 +650,7 @@ def gather_source_briefs(
     progress: ProgressCallback | None = None,
     cancel_event: Any = None,
     max_items: int | None = None,
+    user_prompt: str | None = None,
 ) -> list[dict[str, Any]]:
     """Read each source into a brief. Does not write back onto Archive items."""
     from .cancellation import raise_if_cancelled
@@ -589,6 +676,7 @@ def gather_source_briefs(
                 config=config,
                 progress=progress,
                 cancel_event=cancel_event,
+                user_prompt=user_prompt,
             )
         )
     return briefs
@@ -982,6 +1070,7 @@ def gather_then_synthesize(
         progress=progress,
         cancel_event=cancel_event,
         max_items=max_items,
+        user_prompt=user_prompt,
     )
     usable = [b for b in briefs if str(b.get("brief") or "").strip()]
     if not usable:

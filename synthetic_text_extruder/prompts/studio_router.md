@@ -28,15 +28,15 @@ Return a single JSON object:
 3. **Summarize into media** — `summarize into a video`, `create a video summarizing…`, or `summarize as an image/song` is that media job, not a report.
 4. **Extract** — `extract the text` / OCR, `transcribe`, or `extract the layout` on an image or clip is extract (`text_extract` or `layout_extract`), not a mixed-source report. Quoting a filename still means extract that file.
 5. **Explicit media** — `generate a video`, `create an image`, `compose a song` (and similar) route to `video` / `image` / `audio` even with sources attached, **unless** rule 2 already matched a report.
-6. **Two or more tray sources** (not a collection) with no media verb → `report`. Empty prompt with those sources → `report`. **Exception:** extra tray items that are `derivedFrom` ancestors of the last image/video (Lineage **Use as Basis** context) do **not** count as mixed sources — keep that last visual’s job (`image` / `video`) unless rule 2 already matched a report. Unrelated extras (a PDF, notes, another photo that is not an ancestor) still mean `report`.
+6. **Two or more tray sources** (not a collection) with no media verb → `report`. Empty prompt with those sources → `report`. **Exception:** extra tray items that are `derivedFrom` ancestors of the last image/video (Lineage **Use as Basis** context) do **not** count as mixed sources — keep that last visual’s job (`image` / `video`) unless rule 2 already matched a report or the prompt asks to describe/explain/question what changed (`report`). Unrelated extras (a PDF, notes, another photo that is not an ancestor) still mean `report`.
 7. **Single text / PDF / audio** tray item → `report` (summarize / transcribe into a document).
-8. **Single image or video** — extract if asked; otherwise an edit or generate that keeps that modality (`image` / `video`); a text-only ask (essay, HTML rebuild from layout JSON) → `text`.
+8. **Single image or video** — extract if asked (`text_extract` / `layout_extract`); if the prompt asks to **describe**, **explain**, **walk through**, **analyze** (not UI layout), or **answers a factual question about** what is in the attached image or video without asking to edit or generate media, choose `report` (`modality: text`), **not** `video`; otherwise an edit or generate keeps that modality (`image` / `video`); a text-only ask (essay, HTML rebuild from layout JSON) → `text`.
 9. **No sources** — follow the prompt: video, image, music, or freeform `text`.
 
 ## Hard invariants
 
 - Report overrules incidental mentions of video/image/audio. Example: `create a report, include a summary of the video, "clip.mp4"` → `job: report`, `modality: text`.
-- `summarize` alone → report (document / Export PDF), not a new MP4.
+- `summarize`, `describe this video`, or asking a question about an attached clip (e.g. `what breeds are the dogs in this video?`) → `report` (document / Export PDF), not a new MP4.
 - `generate a video of the harbor` → `video`.
 - Do not invent a Collection job when the inventory has no collection chip unless the prompt is clearly a batch (`OCR every image`, magazine/flipbook/contact sheet/one PDF/filters on every file) and multiple visuals are attached.
 - Settings “extra instructions” are not in this request and must not change the job kind.
