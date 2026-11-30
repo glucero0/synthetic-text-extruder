@@ -85,7 +85,7 @@ jobs:
           echo "apk_path=$OUT_APK" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: synthetic-text-extruder-android-apk
           path: ${{ steps.apk.outputs.apk_path }}
