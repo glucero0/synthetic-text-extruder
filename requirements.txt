@@ -41,7 +41,7 @@ pydantic==2.14.4
 pydantic_core==2.50.5
 pycparser==3.12
 Pygments==2.21.0
-pytest==9.1.1
+pytest==9.2.0
 reportlab==5.1.0
 pythonnet==3.2.1; sys_platform == "win32"
 pywebview==6.2.1
